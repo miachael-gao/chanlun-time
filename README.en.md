@@ -170,6 +170,17 @@ Released under the **Business Source License 1.1 (BSL 1.1)**; full text in `LICE
 
 BSL 1.1 is not an OSI-approved open source license; it is a source-available license. Code already published will not be withdrawn. Commercial protection moves to the distribution form: private wheel channel, DLL registration codes and trial periods.
 
+## Supporting this project
+
+The workbench, the digital layer and the TDX formulas are free to download, and the code can be read and modified. If this project helps you, you may optionally buy the author a coffee.
+
+- A tip is voluntary support. It unlocks no license and changes no functional limit.
+- Commercial use still requires a written license under the terms of this repository. A tip is not a license.
+- For a formal license of the TDX formula edition, see [`tdx/`](./tdx/): one-time fee of CNY 49.88, valid permanently.
+
+<!-- Save your QR image as docs/donation.png, then uncomment the line below -->
+<!-- ![Donation QR](./docs/donation.png) -->
+
 ## Security and data boundaries
 
 - No quote accounts, API keys or machine-specific absolute paths are shipped; the Eastmoney key is read from `EM_API_KEY`
