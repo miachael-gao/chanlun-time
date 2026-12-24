@@ -1,6 +1,6 @@
-{84_通达信_主图_笔线段走势_DLL.txt
+{84_通达信_时间周期缠论_主图_笔线段走势.txt
  主图叠加指标：用 chan_tdx.dll 的 FML 笔 / 线段 / 走势端点直接画线
- 实际加载：G:\gf\T0002\dlls\dlls.ini [BAND] band1=chan_tdx_v8.dll（同源 x86 构建）
+ 实际加载：通达信安装目录\T0002\dlls\dlls.ini [BAND] band1=chan_tdx_v8.dll（同源 x86 构建）
  函数编号（main.c 注册表）：
    2  = ZEN_BI      笔端点（±1）
    3  = ZEN_SEG     线段端点（±1）
