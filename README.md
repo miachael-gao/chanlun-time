@@ -189,8 +189,7 @@ BSL 1.1 不是 OSI 认可的开源许可，属于源码可见（source available
 - 商业使用仍需按本仓库许可条款取得书面授权，赞赏不构成许可。
 - 需要通达信公式版的正式授权，见 [`tdx/`](./tdx/) 目录，一次收费 49.88 元，永久有效。
 
-<!-- 把赞赏码图片存为 docs/donation.png 后，去掉下面这一行的注释即可显示 -->
-<!-- ![赞赏码](./docs/donation.png) -->
+<img src="./docs/donation.png" width="240" alt="赞赏码">
 
 ## 安全与数据边界
 
