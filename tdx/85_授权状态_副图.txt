@@ -1,0 +1,42 @@
+{85_通达信_授权状态_副图.txt
+ 副图指标：查 chan_tdx_v8.dll 的授权状态、试用与授权剩余天数
+ 函数编号（main.c 注册表）：
+   29 = ZEN_LICENSE  授权状态
+   30 = ZEN_LIC_DAYS 授权剩余天数
+ 返回值（最后一根K线）：
+   ZEN_LICENSE: 1..30 试用剩余天数 / 0 已授权 / -1 试用到期 / -2 签名无效 / -3 机器码不符 / -4 授权过期
+   ZEN_LIC_DAYS: 1..N 距到期天数 / 9999 永久授权 / 0 无有效授权
+ 用法：公式管理器新建技术指标公式（副图），粘贴全文，参数页不用填}
+
+D7:=IF(DATE>=1000000,DATE,1000000);
+YY:=INTPART(D7/10000)-100;
+MD:=D7-INTPART(D7/10000)*10000;
+MM:=INTPART(MD/100);
+DD:=MD-MM*100;
+DENC:=YY*10000+MM*100+DD;
+
+LIC:=TDXDLL1(29,H,L,DENC);
+LICD:=TDXDLL1(30,H,L,DENC);
+
+{状态数值，鼠标停在最后一根可看}
+状态:LIC,NODRAW,COLORWHITE;
+授权剩余天:LICD,NODRAW,COLORWHITE;
+
+{已授权：永久、正常、7 天内到期、今天到期}
+DRAWTEXT(ISLASTBAR AND LIC=0 AND LICD=9999,0,'已授权 永久'),COLORGREEN;
+DRAWTEXT(ISLASTBAR AND LIC=0 AND LICD>7,0,'已授权 剩'+CON2STR(LICD,0)+'天'),COLORGREEN;
+DRAWTEXT(ISLASTBAR AND LIC=0 AND LICD>0 AND LICD<=7,0,'授权将到期 剩'+CON2STR(LICD,0)+'天'),COLORRED;
+DRAWTEXT(ISLASTBAR AND LIC=0 AND LICD=0,0,'授权今日到期'),COLORRED;
+
+{试用中：7 天内提醒}
+DRAWTEXT(ISLASTBAR AND LIC>7,0,'试用剩'+CON2STR(LIC,0)+'天'),COLORYELLOW;
+DRAWTEXT(ISLASTBAR AND LIC>0 AND LIC<=7,0,'试用将到期 剩'+CON2STR(LIC,0)+'天'),COLORYELLOW;
+
+{异常状态}
+DRAWTEXT(ISLASTBAR AND LIC=-1,0,'试用已到期'),COLORRED;
+DRAWTEXT(ISLASTBAR AND LIC=-2,0,'授权文件签名无效'),COLORRED;
+DRAWTEXT(ISLASTBAR AND LIC=-3,0,'机器码不匹配'),COLORRED;
+DRAWTEXT(ISLASTBAR AND LIC=-4,0,'授权已过期'),COLORRED;
+
+{未取得永久授权时，固定位置给出价格与联系方式；已永久授权的客户不再显示}
+DRAWTEXT_FIX(LIC<>0 OR LICD<>9999,0.01,0.02,0,'一次收费 49.88 元 永久授权 联系 58095140@qq.com'),COLORRED;

@@ -1,0 +1,95 @@
+{============================================================
+ 六方周期 池驱动B链 父子链副图诊断（DLL版 v4，参数面板版）
+
+ 价格: 一次性收费 49.88 元，永久授权，不另收年费
+       换机、重装系统可免费重新签发
+       联系邮箱 58095140@qq.com
+
+ 依赖: 32位 chan_tdx.dll 已绑定为 1 号 DLL（band1）
+       函数 25 = ZEN_BDIAG  (第1对父子事件码 ±1父起点 / 2父终1 / 3父终2 / 4子起点 / 5子终1)
+       函数 26 = ZEN_BDIAG2 (第2对父子共振事件码，同编码；无第2对时全0)
+ 调用: TDXDLL1(25,H,L,PACK), TDXDLL1(26,H,L,PACK)
+
+ 参数表（在公式管理器编辑器的“参数”页填写）:
+   参数名     最小   最大   缺省
+   完成窗口     0     127     30
+   单链放开     0       1      1
+
+ 显示口径（只保留主要项，位距/日期不再输出）:
+   第1对 父起价/父T1/父T2 红，子起价/子T1/子T2 黄
+   第2对 父2起价/父2T1/父2T2 洋红，子2起价/子2T1/子2T2 绿
+   父子对排序: 第1对=最外侧(最早)共振对，第2对=最内侧(最短链)共振对
+   父向: 1=上涨链(底起点) / 0=下跌链(顶起点) / -1=无
+   对数: 0=无共振对(仅单链兜底) / 1=1对父子共振 / 2=2对父子共振
+ 注意: 副图需加载到链条起点之前的历史K线，例如 000768 需数据根数 >= 4620
+============================================================}
+
+D7:=IF(DATE>=1000000,DATE,1000000);
+YY:=INTPART(D7/10000)-100;
+MD:=D7-INTPART(D7/10000)*10000;
+MM:=INTPART(MD/100);
+DD:=MD-MM*100;
+D16:=IF(DATE>=1000000,(YY*13+MM)*32+DD,0);
+WINV:=IF(完成窗口<=0,0,MIN(MAX(完成窗口,1),127));
+PACK:=D16+WINV*65536+IF(单链放开=0,8388608,0);
+
+BD:=TDXDLL1(25,H,L,PACK);
+BD2:=TDXDLL1(26,H,L,PACK);
+
+{第1对事件标记}
+MP:=IF(ABS(BD)=1,BD,0);
+ME1:=IF(ABS(BD)=2,1,0);
+MT2:=IF(ABS(BD)=3,1,0);
+MS:=IF(ABS(BD)=4,1,0);
+MCS1:=IF(ABS(BD)=5,1,0);
+HAS_P:=COUNT(MP<>0,0)>0;
+HAS_E1:=COUNT(ME1<>0,0)>0;
+HAS_T2:=COUNT(MT2<>0,0)>0;
+HAS_S:=COUNT(MS<>0,0)>0;
+HAS_CS1:=COUNT(MCS1<>0,0)>0;
+UP_F:=VALUEWHEN(MP<>0,MP)<0;
+PD_S:=BARSLAST(MP<>0);
+PD_E1:=BARSLAST(ME1<>0);
+PD_T2:=BARSLAST(MT2<>0);
+PD_CS:=BARSLAST(MS<>0);
+PD_CE1:=BARSLAST(MCS1<>0);
+
+{第2对事件标记}
+MP2:=IF(ABS(BD2)=1,BD2,0);
+ME12:=IF(ABS(BD2)=2,1,0);
+MT22:=IF(ABS(BD2)=3,1,0);
+MS2:=IF(ABS(BD2)=4,1,0);
+MCS12:=IF(ABS(BD2)=5,1,0);
+HAS_P2:=COUNT(MP2<>0,0)>0;
+HAS_E12:=COUNT(ME12<>0,0)>0;
+HAS_T22:=COUNT(MT22<>0,0)>0;
+HAS_S2:=COUNT(MS2<>0,0)>0;
+HAS_CS12:=COUNT(MCS12<>0,0)>0;
+UP_F2:=VALUEWHEN(MP2<>0,MP2)<0;
+PD_S2:=BARSLAST(MP2<>0);
+PD_E12:=BARSLAST(ME12<>0);
+PD_T22:=BARSLAST(MT22<>0);
+PD_CS2:=BARSLAST(MS2<>0);
+PD_CE12:=BARSLAST(MCS12<>0);
+
+{状态}
+命中:IF(HAS_P,1,0), COLORGREEN;
+共振:IF(HAS_S,1,0), COLORMAGENTA;
+父向:IF(HAS_P,IF(UP_F,1,0),-1), COLORGRAY;
+对数:IF(HAS_P2,2,IF(HAS_S,1,0)), COLORWHITE;
+
+{第1对 红/黄}
+父起价:IF(HAS_P,VALUEWHEN(MP<>0,IF(MP<0,L,H)),DRAWNULL), COLORRED;
+父T1:IF(HAS_P AND HAS_E1,PD_S-PD_E1,DRAWNULL), COLORRED;
+父T2:IF(HAS_P AND HAS_T2,PD_S-PD_T2,DRAWNULL), COLORRED;
+子起价:IF(HAS_S,IF(UP_F,VALUEWHEN(MS<>0,L),VALUEWHEN(MS<>0,H)),DRAWNULL), COLORYELLOW;
+子T1:IF(HAS_S AND HAS_CS1,PD_CS-PD_CE1,DRAWNULL), COLORYELLOW;
+子T2:IF(HAS_S AND HAS_T2,PD_CS-PD_T2,DRAWNULL), COLORYELLOW;
+
+{第2对 洋红/绿}
+父2起价:IF(HAS_P2,VALUEWHEN(MP2<>0,IF(MP2<0,L,H)),DRAWNULL), COLORMAGENTA;
+父2T1:IF(HAS_P2 AND HAS_E12,PD_S2-PD_E12,DRAWNULL), COLORMAGENTA;
+父2T2:IF(HAS_P2 AND HAS_T22,PD_S2-PD_T22,DRAWNULL), COLORMAGENTA;
+子2起价:IF(HAS_S2,IF(UP_F2,VALUEWHEN(MS2<>0,L),VALUEWHEN(MS2<>0,H)),DRAWNULL), COLORGREEN;
+子2T1:IF(HAS_S2 AND HAS_CS12,PD_CS2-PD_CE12,DRAWNULL), COLORGREEN;
+子2T2:IF(HAS_S2 AND HAS_T22,PD_CS2-PD_T22,DRAWNULL), COLORGREEN;

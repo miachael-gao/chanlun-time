@@ -1,0 +1,55 @@
+{84_通达信_主图_笔线段走势_DLL.txt
+ 主图叠加指标：用 chan_tdx.dll 的 FML 笔 / 线段 / 走势端点直接画线
+ 实际加载：G:\gf\T0002\dlls\dlls.ini [BAND] band1=chan_tdx_v8.dll（同源 x86 构建）
+ 函数编号（main.c 注册表）：
+   2  = ZEN_BI      笔端点（±1）
+   3  = ZEN_SEG     线段端点（±1）
+   22 = ZEN_SEGSEG  走势层 segseg 主锚点端点（±1），已去掉最后一个主锚点（末段未走完不画）
+   27 = ZEN_BI_ST   笔端点（带起始日期，通过 ENC 序列传起始日）
+   28 = ZEN_SEGSEG2 走势层 segseg 次锚点端点（tier=2，预留，本公式未画）
+   29 = ZEN_LICENSE 授权状态（负值表示未授权或已到期，左上角显示续期联系方式）
+   30 = ZEN_LIC_DAYS 授权剩余天数（剩 7 天内主图顶部提醒续期）
+ 调用：TDXDLL1(编号, H, L, DATE编码)   注意 TDXDLL2 只能收 4 个参数，不能多传第 5 个
+       笔：TDXDLL1(27, H, L, ENC)
+       ENC[i] = DATE编码（= 日期 - 20000000，即 YYMMDD），起始日之前填 0
+       第一个非 0 的编码即起始日；全 0 则无笔
+       000981 对齐工作台基准：START = 20050104（START-20000000 = 50104）
+       线段 / 走势传 DENC（不截断，始终从第一根K线算起）
+ 走势末段规则：ZEN_SEGSEG(22) 输出 tier=1 主锚点时跳过最后一个（末段未确认），图上最后一段走势不画
+ 注意：需在“系统设置”加载足够历史K线（与副图诊断相同，000768 约需 4620 根）}
+
+D7:=IF(DATE>=1000000,DATE,1000000);   { 通达信DATE为1900纪年7位，统一成7位 }
+YY:=INTPART(D7/10000)-100;            { YYMMDD 的 YY }
+MD:=D7-INTPART(D7/10000)*10000;
+MM:=INTPART(MD/100);
+DD:=MD-MM*100;
+DENC:=YY*10000+MM*100+DD;   { = YYYYMMDD - 20000000 }
+START:=50104;               { 20050104 - 20000000 }
+ENC:=IF(DENC>=START,DENC,0);
+
+BI:=TDXDLL1(27,H,L,ENC);
+SEG:=TDXDLL1(3,H,L,DENC);
+ZTR:=TDXDLL1(22,H,L,DENC);
+
+{笔：灰色细线}
+DRAWLINE(BI=-1,L,BI=1,H,0),COLORGRAY,LINETHICK1;
+DRAWLINE(BI=1,H,BI=-1,L,0),COLORGRAY,LINETHICK1;
+
+{线段：黄色}
+DRAWLINE(SEG=-1,L,SEG=1,H,0),COLORYELLOW,LINETHICK1;
+DRAWLINE(SEG=1,H,SEG=-1,L,0),COLORYELLOW,LINETHICK1;
+
+{走势：红色 / 青色}
+DRAWLINE(ZTR=-1,L,ZTR=1,H,0),COLORRED,LINETHICK1;
+DRAWLINE(ZTR=1,H,ZTR=-1,L,0),COLORCYAN,LINETHICK1;
+
+{端点标记：笔顶/笔底}
+DRAWICON(BI=1,H*1.003,2);
+DRAWICON(BI=-1,L*0.997,1);
+
+{授权异常或到期前 7 天，在主图左上角给出续期出口}
+{29 = ZEN_LICENSE 状态，30 = ZEN_LIC_DAYS 剩余天数}
+LIC:=TDXDLL1(29,H,L,DENC);
+LICD:=TDXDLL1(30,H,L,DENC);
+DRAWTEXT_FIX(LIC<0,0.01,0.03,0,'一次收费 49.88 元 永久授权 联系 58095140@qq.com'),COLORRED;
+DRAWTEXT_FIX(LIC=0 AND LICD>0 AND LICD<=7,0.01,0.10,0,'授权即将到期，续期请联系 58095140@qq.com'),COLORRED;
