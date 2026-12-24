@@ -46,6 +46,10 @@ Frontend work went in three rounds. The first built the K-line canvas and layer 
 
 ### 5. Digital layer: from shape to time window
 
+Classical Chan theory defines structure by shape: fractals, strokes, segments, and centers describe what the chart looks like. Trend and consolidation are two core states in the theory, but the original system gives no computable numeric definition at the underlying level, so the judgement depends on reading the chart and on experience.
+
+The digital layer is an initial attempt at that gap: structure objects are converted into fixed numeric coordinates, so trend and consolidation can be recomputed from numbers instead of being judged by eye. This is one step toward unifying the structural layer; it does not yet cover every ambiguous case in the original system.
+
 The digital layer answers a different question: within which time window does a given structure still hold. `p21_engine` is split by responsibility: `lf6_core.py` for six-direction cycle math, `time_contract.py` for the time axis and availability, `num_evid.py` for the numeric evidence chain, `nest_detect.py` for nested ranges, `bs_points.py` for candidate buy/sell points. Every decision carries a tolerance and a gate: six-way angle deviation is limited per chain, the five gates are checked one by one, and if any of them fails the whole signal is voided or marked expired. There is no partial pass.
 
 The layer has its own entry (`digital_api.py`) and contract (`digital_contract.py`) so the frontend and backend parse the same fixed field set.
