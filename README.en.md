@@ -178,6 +178,8 @@ The workbench, the digital layer and the TDX formulas are free to download, and 
 - Commercial use still requires a written license under the terms of this repository. A tip is not a license.
 - For a formal license of the TDX formula edition, see [`tdx/`](./tdx/): one-time fee of CNY 49.88, valid permanently.
 
+Scan with WeChat if you would like to buy me a milk tea:
+
 <img src="./docs/donation.png" width="240" alt="Donation QR">
 
 ## Security and data boundaries
