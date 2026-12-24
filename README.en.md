@@ -20,6 +20,22 @@ This repository is derived from [chanlun-trading-system](https://github.com/noah
 | Scan tasks | `private_ext/screen_tasks.py`, `market_scope.py` | asynchronous batch runs by scope, board and window, with result cache and cross-day endpoint reuse |
 | Pages | `src/chanlun_visual/static/pages/` | home, stock detail, digital view, result page (prebuilt static assets) |
 
+## Screens
+
+Three screenshots from the running workbench, using a historical snapshot after the 2026-11-28 close.
+
+**Chart research**: strokes, segments and centers drawn over the candles, with structure evidence and gate status on the right.
+
+![Chart research](./docs/screenshots/chart-research.png)
+
+**Screening result**: the candidate list after three-level resonance, with direction, window, buy-point type and resonance count.
+
+![Screening result](./docs/screenshots/screening-result.png)
+
+**Structure breakdown**: one symbol's center structure, buy/sell point types and level resonance.
+
+![Structure breakdown](./docs/screenshots/structure-detail.png)
+
 ## Development history
 
 Written in the order things actually happened, including the parts that broke.

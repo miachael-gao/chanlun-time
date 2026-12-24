@@ -18,6 +18,22 @@
 | 扫描任务 | `private_ext/screen_tasks.py`、`market_scope.py` | 异步跑批，按 scope、板块、时间窗口筛选，支持结果缓存与跨日复用 |
 | 页面 | `src/chanlun_visual/static/pages/` | 首页、个股详情、数字层视图、结果页，纯静态构建产物 |
 
+## 界面
+
+三张实机截图，数据为 2026-11-28 收盘后的历史快照。
+
+**图表研究**：K 线叠加笔、线段、中枢，右侧同步显示结构证据与门控状态。
+
+![图表研究](./docs/screenshots/chart-research.png)
+
+**选股结果**：三级共振筛选后的个股列表，带方向、窗口、买点类型与共振数。
+
+![选股结果](./docs/screenshots/screening-result.png)
+
+**结构分解**：单只票的中枢结构、三类买卖点分型与级别共振。
+
+![结构分解](./docs/screenshots/structure-detail.png)
+
 ## 开发历程
 
 以下按实际推进顺序记录，不做事后美化。
