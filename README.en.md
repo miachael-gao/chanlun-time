@@ -20,22 +20,6 @@ This repository is derived from [chanlun-trading-system](https://github.com/noah
 | Scan tasks | `private_ext/screen_tasks.py`, `market_scope.py` | asynchronous batch runs by scope, board and window, with result cache and cross-day endpoint reuse |
 | Pages | `src/chanlun_visual/static/pages/` | home, stock detail, digital view, result page (prebuilt static assets) |
 
-## Screens
-
-Three screenshots from the running workbench, using a historical snapshot after the 2026-11-28 close.
-
-**Chart research**: strokes, segments and centers drawn over the candles, with structure evidence and gate status on the right.
-
-![Chart research](./docs/screenshots/chart-research.png)
-
-**Screening result**: the candidate list after three-level resonance, with direction, window, buy-point type and resonance count.
-
-![Screening result](./docs/screenshots/screening-result.png)
-
-**Structure breakdown**: one symbol's center structure, buy/sell point types and level resonance.
-
-![Structure breakdown](./docs/screenshots/structure-detail.png)
-
 ## Development history
 
 Written in the order things actually happened, including the parts that broke.
@@ -60,6 +44,8 @@ Screening results are sensitive to price adjustment. The basis here is fixed to 
 
 Frontend work went in three rounds. The first built the K-line canvas and layer toggles. The second added point-in-time replay and early rendering (skeleton first, data second, so long tasks do not show a blank page). The third was review and repair: annotation misalignment, empty states, mobile layout. All pages share one hard line: `execution_allowed=false`. The UI has no order entry, connects to no broker, and uploads no user data.
 
+![Chart research: strokes, segments and centers over the candles, with structure evidence on the right](./docs/screenshots/chart-research.png)
+
 ### 5. Digital layer: from shape to time window
 
 Classical Chan theory defines structure by shape: fractals, strokes, segments, and centers describe what the chart looks like. Trend and consolidation are two core states in the theory, but the original system gives no computable numeric definition at the underlying level, so the judgement depends on reading the chart and on experience.
@@ -70,11 +56,15 @@ The digital layer answers a different question: within which time window does a 
 
 The layer has its own entry (`digital_api.py`) and contract (`digital_contract.py`) so the frontend and backend parse the same fixed field set.
 
+![Structure breakdown: center structure, buy/sell point types and level resonance](./docs/screenshots/structure-detail.png)
+
 ### 6. Screening as tasks
 
 Screening started as a synchronous endpoint, and a few thousand symbols in one request would time out. It became task based: `screen_tasks.py` creates tasks and owns state transitions, `market_scope.py` resolves symbols by market and board (Shanghai A, Shenzhen A, ChiNext, STAR, former SME), `ranking_pool.py` and `resonance.py` handle ranking and resonance merging. Caching has three layers: `struct_cache.py` for structure layers, `screen_fast_cache.py` for the fast path, `screen_result_cache.py` for whole batches, with cross-day reuse of endpoint pools so history is not recomputed every day.
 
 One real defect is recorded here for the record: with a single-symbol pool, `scan_stream` skipped the multiprocess branch while `workers` stayed at its default of 4, and the single-process loop is gated on `workers <= 1`. The loop therefore iterated an empty list and returned zero rows silently, which looks exactly like "nothing hit today". The fix resets `workers` to 1 in the `else` branch and adds an offline regression test that locks the path.
+
+![Screening result: three-level resonance candidates with direction, window, buy-point type and resonance count](./docs/screenshots/screening-result.png)
 
 ### 7. Going public
 

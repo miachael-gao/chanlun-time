@@ -18,22 +18,6 @@
 | 扫描任务 | `private_ext/screen_tasks.py`、`market_scope.py` | 异步跑批，按 scope、板块、时间窗口筛选，支持结果缓存与跨日复用 |
 | 页面 | `src/chanlun_visual/static/pages/` | 首页、个股详情、数字层视图、结果页，纯静态构建产物 |
 
-## 界面
-
-三张实机截图，数据为 2026-11-28 收盘后的历史快照。
-
-**图表研究**：K 线叠加笔、线段、中枢，右侧同步显示结构证据与门控状态。
-
-![图表研究](./docs/screenshots/chart-research.png)
-
-**选股结果**：三级共振筛选后的个股列表，带方向、窗口、买点类型与共振数。
-
-![选股结果](./docs/screenshots/screening-result.png)
-
-**结构分解**：单只票的中枢结构、三类买卖点分型与级别共振。
-
-![结构分解](./docs/screenshots/structure-detail.png)
-
 ## 开发历程
 
 以下按实际推进顺序记录，不做事后美化。
@@ -58,6 +42,8 @@
 
 前端迭代三轮：第一批搭好 K 线画布与图层开关，第二批补时点回放与提前渲染（先出骨架再补数据，避免长任务白屏），第三批做审查修复（标注错位、空数据态、移动端布局）。所有页面共用一条底线：`execution_allowed=false`，界面不提供下单入口，不连接券商，不上传用户数据。
 
+![图表研究：K 线叠加笔、线段、中枢，右侧同步显示结构证据与门控状态](./docs/screenshots/chart-research.png)
+
 ### 5. 数字层：从形态到时间周期
 
 缠论原体系主要在结构形态上做定义：分型、笔、线段、中枢，描述的是图形长什么样。趋势与盘整是两个核心状态，但原体系没有在底层逻辑上给出可计算的数字定义，判断依赖看图与经验。
@@ -68,11 +54,15 @@
 
 数字层有自己的入口 `digital_api.py` 与契约校验 `digital_contract.py`，结果字段固定，前后端按同一份契约解析。
 
+![结构分解：中枢结构、三类买卖点分型与级别共振](./docs/screenshots/structure-detail.png)
+
 ### 6. 选股任务化
 
 早期选股是同步接口，几千只票跑一次会超时。改为任务制：`screen_tasks.py` 负责创建与状态流转，`market_scope.py` 负责市场与板块取票（沪深 A、创业板、科创板、原中小板），`ranking_pool.py` 与 `resonance.py` 负责候选排序与共振归并。缓存分三层：`struct_cache.py` 存结构图层，`screen_fast_cache.py` 存快速通道结果，`screen_result_cache.py` 存整批结果，跨日按端点池复用，避免每天重算历史段。
 
 一个已修复的真实缺陷记录在案：单票池场景下 `scan_stream` 跳过多进程分支，`workers` 仍停在默认 4，而单进程循环以 `workers <= 1` 为门槛，结果一只票都没跑，整轮静默返回 0 条，看起来像「当天无票」。修复是在 `else` 分支把 `workers` 复位为 1，并补一条离线回归测试锁住该路径。
+
+![选股结果：三级共振候选列表，带方向、窗口、买点类型与共振数](./docs/screenshots/screening-result.png)
 
 ### 7. 公开
 
