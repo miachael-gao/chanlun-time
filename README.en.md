@@ -172,7 +172,7 @@ BSL 1.1 is not an OSI-approved open source license; it is a source-available lic
 
 ## Supporting this project
 
-The workbench, the digital layer and the TDX formulas are free to download, and the code can be read and modified. If this project helps you, you may optionally buy the author a coffee.
+The workbench, the digital layer and the TDX formulas are free to download, and the code can be read and modified. If this project helps or inspires you, you are welcome to buy me a cup of milk tea.
 
 - A tip is voluntary support. It unlocks no license and changes no functional limit.
 - Commercial use still requires a written license under the terms of this repository. A tip is not a license.
