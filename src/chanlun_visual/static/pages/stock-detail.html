@@ -1,0 +1,1762 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数字选股 · 三链参数 · 六方周期选股终端</title>
+<link rel="stylesheet" href="/fonts/fira.css">
+<link rel="stylesheet" href="/ui/ui.css">
+<style>
+  /* 2026-12-01：移除 Google Fonts 外网 @import，避免受限网络下阻塞首屏渲染。 */
+
+  :root{
+    --bg:#020617; --surface:#0E1223; --surface-2:#141a2e;
+    --primary:#0F172A; --secondary:#1E293B; --muted:#1A1E2F;
+    --border:#334155; --border-soft:#232c42;
+    --fg:#F8FAFC; --fg-2:#CBD5E1; --muted-fg:#94A3B8; --faint:#64748B;
+    --accent:#38BDF8; --accent-strong:#0EA5E9;
+    --accent-soft:rgba(56,189,248,.12); --accent-border:rgba(56,189,248,.45);
+    --up:#f05050; --down:#5ed4ad;            /* A 股红涨绿跌 */
+    --ok:#5ed4ad; --err:#f05050;             /* 成功/失败语义色（独立于涨跌） */
+    --warn:#F59E0B; --warn-soft:rgba(245,158,11,.12); --warn-border:rgba(245,158,11,.50);
+    --res:#FBBF24; --res-soft:rgba(251,191,36,.12); --res-border:rgba(251,191,36,.50);
+    --c-cyan:#22D3EE; --c-green:#34D399;
+    --hover-bg:#273449; --hover-border:#475569;
+    --radius:14px; --radius-md:10px; --radius-sm:8px;
+    --mono:'Fira Code',ui-monospace,SFMono-Regular,Consolas,'Courier New',monospace;
+    --sans:'Fira Sans','PingFang SC','Microsoft YaHei',system-ui,-apple-system,'Segoe UI',sans-serif;
+    --shadow:0 18px 50px -18px rgba(0,0,0,.7);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{font-family:var(--sans);
+    background:
+      radial-gradient(1100px 500px at 80% -10%, rgba(56,189,248,.08), transparent 60%),
+      radial-gradient(900px 480px at -10% 110%, rgba(34,197,94,.05), transparent 60%),
+      var(--bg);
+    color:var(--fg);line-height:1.5;-webkit-font-smoothing:antialiased;font-size:12px;font-variant-numeric:tabular-nums;padding:24px 20px 46px}
+  button{font-family:var(--sans);cursor:pointer}
+  svg{display:block}
+  ::selection{background:var(--accent-soft)}
+  .wrap{max-width:1480px;margin:0 auto}
+
+  /* 顶部 */
+  .topbar{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+  .back{display:inline-flex;align-items:center;gap:7px;background:var(--secondary);color:var(--fg-2);
+    border:1px solid var(--border);border-radius:var(--radius-md);padding:9px 14px;font-size:12px;font-weight:500;transition:.18s}
+  .back:hover{background:var(--hover-bg);color:var(--fg);border-color:var(--hover-border)}
+  .back svg{width:16px;height:16px}
+  a.back{text-decoration:none}
+  .crumb a{color:inherit;text-decoration:none;transition:.18s}
+  .crumb a:hover{color:var(--fg-2)}
+  .crumb{font-size:12px;color:var(--faint);display:flex;align-items:center;gap:8px;letter-spacing:.04em}
+  .crumb .cur{color:var(--accent);font-weight:600}
+  .crumb .sep{opacity:.5}
+  .top-spacer{flex:1}
+  .pill-ver{font-family:var(--mono);font-size:11px;color:var(--muted-fg);border:1px solid var(--border);border-radius:999px;padding:5px 12px;background:var(--surface)}
+
+  .page-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+  .ph-main{flex:1;min-width:280px}
+  h1{font-size:20px;font-weight:700;display:flex;align-items:center;gap:11px;flex-wrap:wrap;letter-spacing:-.01em}
+  h1 .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  h1 .code-pill{font-family:var(--mono);font-size:13px;font-weight:600;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent-border);border-radius:7px;padding:3px 9px}
+  .sub{color:var(--muted-fg);font-size:12px;margin-top:7px}
+  .quote{display:flex;align-items:center;gap:16px;background:linear-gradient(180deg,var(--surface),#0b1020);border:1px solid var(--border-soft);border-radius:var(--radius-sm);padding:12px 18px}
+  .quote .q{text-align:right}
+  .quote .q .lab{font-size:11px;color:var(--faint);display:block;margin-bottom:2px;letter-spacing:.06em}
+  .quote .q .val{font-family:var(--mono);font-size:16px;font-weight:700}
+  .quote .q .pct{font-family:var(--mono);font-size:14px;font-weight:700}
+  .up{color:var(--up)}.dn{color:var(--down)}
+  .q-divider{width:1px;height:34px;background:var(--border)}
+  .reso-badge{display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--res-soft);border:1px solid var(--res-border);border-radius:var(--radius-sm);padding:10px 16px}
+  .reso-badge .n{font-family:var(--mono);font-size:22px;font-weight:700;color:var(--res);line-height:1}
+  .reso-badge .t{font-size:11px;color:var(--res);margin-top:4px;font-weight:600;letter-spacing:.04em}
+
+  /* 卡片 */
+  .card{background:linear-gradient(180deg,var(--surface),#0b1020);border:1px solid var(--border-soft);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px}
+  .section-head{display:flex;align-items:center;gap:11px;padding:14px 18px;border-bottom:1px solid var(--border-soft);background:linear-gradient(180deg,rgba(255,255,255,.02),transparent)}
+  .section-head .idx{width:26px;height:26px;border-radius:8px;flex:none;display:grid;place-items:center;background:var(--accent-soft);border:1px solid var(--accent-border);color:var(--accent);font-family:var(--mono);font-size:13px;font-weight:600}
+  .section-head h2{font-size:18px;font-weight:600;letter-spacing:-.01em}
+  .section-head .tag{margin-left:auto;font-size:12px;color:var(--faint);border:1px solid var(--border);border-radius:var(--radius-sm);padding:3px 8px;font-family:var(--mono)}
+
+  /* 三链参数 */
+  .chain-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:16px}
+  @media(max-width:1020px){.chain-grid{grid-template-columns:1fr}}
+  .chain{background:var(--surface-2);border:1.5px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;display:flex;flex-direction:column}
+  .chain.A{border-color:rgba(56,189,248,.55);box-shadow:0 0 0 1px rgba(56,189,248,.15),0 14px 34px -20px rgba(56,189,248,.5)}
+  .chain-head{display:flex;align-items:center;gap:10px;padding:12px 14px}
+  .chain.A .chain-head{background:#38BDF8;color:#04121d}
+  .chain.B .chain-head{background:rgba(56,189,248,.72);color:#04121d}
+  .chain.C .chain-head{background:rgba(56,189,248,.16);color:#7DD3FC;border-bottom:1px solid rgba(56,189,248,.4)}
+  .ch-ico{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:rgba(0,0,0,.16);flex:none}
+  .chain.C .ch-ico{background:rgba(0,0,0,.28)}
+  .ch-ico svg{width:17px;height:17px}
+  /* 三级买卖点行图标：复用链卡头 .ch-ico 的方块底 + 居中，尺寸收到 20/6，颜色走方向语义变量 */
+  .ch-ico.dir{width:20px;height:20px;border-radius:6px;background:var(--secondary);color:var(--faint)}
+  .ch-ico.dir.buy{color:var(--up);background:rgba(240,80,80,.12)}
+  .ch-ico.dir.sell{color:var(--down);background:rgba(94,212,173,.12)}
+  .ch-ico.dir svg{width:12px;height:12px}
+  .ch-title{font-size:14px;font-weight:700;line-height:1.2}
+  .ch-title small{display:block;font-size:11px;font-weight:500;opacity:.75;margin-top:2px}
+  /* 三链卡片头部徽标：A/B/C 统一深色 pill + 状态色圆点 */
+  .ch-hit{margin-left:auto;font-family:var(--mono);font-size:10px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(2,6,23,.45);color:var(--fg-2);display:inline-flex;align-items:center;gap:5px}
+  .pip{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+  .pip.ok{background:#34D399;box-shadow:0 0 6px rgba(52,211,153,.8)}
+  .pip.mid{background:#FBBF24;box-shadow:0 0 6px rgba(251,191,36,.8)}
+  .pip.no{background:#F87171;box-shadow:0 0 6px rgba(248,113,113,.8)}
+  .pip.na{background:#64748B}
+  /* 同卡多链：每条命中的子块头 */
+  .hit-sub{display:flex;align-items:center;gap:8px;padding:8px 0 2px;border-top:1px dashed var(--border-soft);font-family:var(--mono);font-size:11px}
+  .chain-body>.hit-sub:first-child{border-top:0;padding-top:0}
+  .hit-sub .hs-tag{color:var(--accent);font-weight:700}
+  .hit-sub .hs-meta{color:var(--faint);flex:1}
+  .hit-sub .hs-dev{font-weight:700;color:var(--fg-2)}
+  .pair-row .pr-line{display:flex;flex-wrap:wrap;gap:10px;align-items:center;flex-basis:100%}
+  .pair-row .pr-tag{color:var(--accent);font-weight:700;font-size:11px;font-family:var(--mono)}
+  .chain-body{padding:12px 14px;flex:1;display:flex;flex-direction:column;gap:13px}
+
+  .grp{display:flex;flex-direction:column}
+  .grp-title{font-size:12px;font-weight:600;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;display:flex;align-items:center;gap:7px}
+  .grp-title::before{content:"";width:3px;height:11px;border-radius:2px;background:var(--accent)}
+  .kv{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--border-soft)}
+  .kv:last-child{border-bottom:0}
+  .kv .k{font-size:12px;color:var(--muted-fg);display:flex;align-items:center;gap:6px}
+  .kv .k .sym{font-family:var(--mono);color:var(--accent);font-style:italic;font-weight:600}
+  .kv .v{font-family:var(--sans);font-size:12px;font-weight:600;color:var(--fg);text-align:right;font-variant-numeric:tabular-nums}
+  .kv .v .u{color:var(--faint);font-weight:400;font-size:11px;margin-left:3px}
+  .kv .v.hi{color:var(--up)}.kv .v.lo{color:var(--down)}
+  .kv .v .note{display:block;color:var(--faint);font-size:11px;font-weight:400;margin-top:1px}
+
+  /* th/tl 切换 */
+  .seg2{display:inline-flex;background:var(--primary);border:1px solid var(--border);border-radius:8px;padding:2.5px;align-self:flex-start}
+  .seg2 button{border:0;background:transparent;color:var(--muted-fg);border-radius:var(--radius-sm);padding:5px 14px;font-family:var(--sans);font-size:12px;font-weight:600;transition:.15s}
+  .seg2 button.on{background:var(--accent);color:#04121d}
+  .seg2 button:not(.on):hover{color:var(--fg)}
+  .seg2 button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+  /* mini 时间轴 */
+  .mini-tl{position:relative;height:62px;margin-top:2px}
+  .mini-tl .ln{position:absolute;left:0;right:0;top:24px;height:2px;background:linear-gradient(90deg,rgba(56,189,248,.15),var(--accent));border-radius:2px}
+  .nd{position:absolute;top:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px}
+  .nd .pt{width:11px;height:11px;border-radius:50%;border:2px solid var(--accent);background:var(--surface);margin-top:18px}
+  .nd.start .pt{background:var(--accent);border-color:var(--accent)}
+  .nd.anchor .pt{border-radius:2px;transform:rotate(45deg);background:var(--c-cyan);border-color:var(--c-cyan)}
+  .nd.win .pt{border-color:var(--c-green);width:9px;height:9px;margin-top:19px}
+  .nd.now .pt{background:var(--accent);border-color:var(--accent);box-shadow:0 0 10px var(--accent);width:12px;height:12px;margin-top:17px}
+  .nd .lab{font-family:var(--mono);font-size:10px;color:var(--muted-fg);white-space:nowrap;position:absolute;top:0;left:50%;transform:translateX(-50%)}
+  .nd.now .lab{color:var(--accent);font-weight:700}
+  /* 边缘对齐：左端标签靠左、右端靠右，防裁切；过近节点标签下沉到线下方，防重叠 */
+  .nd.e-l .lab{left:0;transform:none}
+  .nd.e-r .lab{left:auto;right:0;transform:none}
+  .nd.alt .lab{top:36px}
+
+  /* 区间套卡与三级买卖点列表并列（2026-12-12 用户裁定）：左 2fr 区间套，右 1fr 买卖点；≤900px 退化单列，区间套在上 */
+  .reso-grid{display:grid;grid-template-columns:2fr 1fr;gap:16px;align-items:start;padding:16px}
+  @media(max-width:900px){.reso-grid{grid-template-columns:1fr}}
+  /* min-height 282px＝右列 7 行×40px＋2px 边框，左右两列齐平；.big 吸收多余高度，按钮贴底 */
+  .verdict{width:100%;min-height:282px;background:linear-gradient(180deg,var(--res-soft),rgba(251,191,36,.03));border:1.5px solid var(--res-border);border-radius:var(--radius-sm);padding:16px;display:flex;flex-direction:column;gap:16px}
+  .verdict .big{display:flex;align-items:center;gap:16px;flex:1}
+  .ring{width:78px;height:78px;border-radius:50%;flex:none;display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--res) 0 calc(var(--p)*1%), rgba(255,255,255,.06) 0);}
+  .ring::before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--surface-2)}
+  .ring .rv{position:relative;font-family:var(--sans);font-size:12px;font-weight:700;color:var(--res);letter-spacing:.04em}
+  /* 卡头：左标题 + 右侧元信息（代码 · 截至 · 窗口）与分数徽标 */
+  /* 卡头与「结构分层」同构：复用 .ch-ico / .ch-title / 胶囊规格，背景沿用卡片底 */
+  .nv-cap{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .nv-cap .d{margin-left:auto;font-size:11px;line-height:1.5;color:var(--muted-fg);display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;text-align:right}
+  .nv-cap .d .nv-score{color:var(--res);background:var(--res-soft);border-radius:999px;padding:3px 8px;font-family:var(--mono);font-size:10px;font-weight:700;line-height:1.5;font-variant-numeric:tabular-nums}
+  .nv-cap .d .nv-star{color:var(--res);letter-spacing:.06em;font-weight:400}
+  .nest-main{flex:1;min-width:0}
+  .chain-status{display:flex;gap:8px}
+  .cs{flex:1;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px;text-align:center}
+  .cs.on{border-color:rgba(56,189,248,.5);background:var(--accent-soft)}
+  .cs .cl{font-family:var(--sans);font-size:12px;font-weight:700;color:var(--faint)}
+  .cs.on .cl{color:var(--accent)}
+  .cs .cs2{font-size:11px;color:var(--faint);margin-top:2px}
+  .cs.on .cs2{color:var(--res)}
+  .cs.warn{border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.08)}
+  .cs.warn .cl{color:#FBBF24}
+  .cs.warn .cs2{color:#FBBF24}
+  .cs-foot{font-size:12px;color:var(--faint);font-family:var(--mono);margin-left:10px;white-space:nowrap}
+  .verdict .btn{width:100%;border:0;border-radius:var(--radius-sm);padding:10px;font-size:12px;font-weight:600;background:var(--accent);color:#04121d;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:.16s}
+  .verdict .btn:hover{background:var(--accent-strong)}
+  .verdict .btn:active{transform:translateY(1px)}
+  .verdict .btn svg{width:15px;height:15px}
+
+  .checks{display:flex;flex-direction:column;gap:0;align-self:stretch;background:var(--border-soft);border:1px solid var(--border-soft);border-radius:var(--radius-sm);overflow:hidden}
+  /* 行高按内容 + 8px 节奏：上下 8，最小 40；不再 flex:1 平分列高 */
+  .check-row{display:flex;align-items:center;gap:8px;padding:8px 16px;min-height:40px;min-width:0;background:var(--surface-2)}
+  .check-row+.check-row{border-top:1px solid var(--border-soft)}
+  /* 空白占位行：固定 40px，与真实行同节奏（8dp），不弹性拉伸；背景改用 --surface 与真实行 --surface-2 形成反差，空行更明显 */
+  .check-row.ph{flex:none;background:var(--surface)}
+  .check-row .ck{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;background:rgba(94,212,173,.16);color:var(--ok)}
+  .check-row .ck svg{width:12px;height:12px}
+  .check-row .ck.no{background:rgba(240,80,80,.16);color:var(--err)}
+  .check-row .ck.warn{background:var(--warn-soft);color:var(--warn)}
+  .check-row .ck.neutral{background:rgba(148,163,184,.14);color:var(--muted-fg)}
+  .check-row .clab{font-size:12px;font-weight:600;color:var(--fg-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .check-row .cinfo{margin-left:auto;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:11px;color:var(--muted-fg)}
+  .check-row .cinfo b{color:var(--accent)}
+
+  /* 双口径维度差异说明（LF6 数字维度 vs 4级 结构维度，不强行统一） */
+  .dual-note{margin:0 16px 14px;padding:10px 14px;border-radius:var(--radius-sm);background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.25);font-size:11.5px;line-height:1.7;color:var(--warn)}
+  .dual-note b{color:var(--warn)}
+  .lf6-summary{margin:0 16px 14px;padding:10px 14px;border-radius:var(--radius-sm);background:linear-gradient(180deg,var(--res-soft),rgba(251,191,36,.03));border:1.5px solid var(--res-border);font-size:11.5px;line-height:1.8;color:var(--res)}
+  .lf6-summary-title{font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--res);margin-bottom:4px}
+  .lf6-summary-meta{font-size:11.5px;color:var(--faint);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .lf6-summary-meta b{color:var(--res);font-size:13px}
+
+  /* 收敛时间轴 */
+  .converge{padding:0 16px 16px}
+  .converge-title{font-size:12px;color:var(--faint);margin-bottom:8px;display:flex;align-items:center;gap:7px;letter-spacing:.04em}
+  .converge-title::before{content:"";width:3px;height:11px;border-radius:2px;background:var(--res)}
+  .converge svg{width:100%;height:auto;display:block}
+  .cv-line{fill:none;stroke-width:2}
+  .cv-node{stroke-width:2}
+  .cv-label{font-family:var(--mono);fill:var(--muted-fg);font-size:11px}
+  .cv-name{font-family:var(--mono);font-size:12px;font-weight:700}
+
+  /* LF6 数字三链 · 共振明细（与三链卡同规格） */
+  .lf6-score-wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px;padding:16px 16px 0}
+  .lf6-score{background:linear-gradient(180deg,var(--res-soft),rgba(251,191,36,.03));border:1.5px solid var(--res-border);border-radius:var(--radius-sm);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+  .lf6-score .sc-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .lf6-score .sc-n{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--res);line-height:1}
+  .lf6-score .sc-lab{font-size:11px;color:var(--res);font-weight:600;letter-spacing:.04em}
+  .lv-badge{font-size:11px;font-weight:700;border-radius:999px;padding:3px 10px;border:1px solid;display:inline-flex;align-items:center}
+  .lv-strong{color:#FCA5A5;border-color:rgba(252,165,165,.5);background:rgba(252,165,165,.10)}
+  .lv-res{color:var(--res);border-color:var(--res-border);background:var(--res-soft)}
+  /* 同位多签专属徽标：紫色 + ≡ 同位标记（区别于共振金/强共振红/单签灰） */
+  .lv-multi{color:#C4B5FD;border-color:rgba(196,181,253,.5);background:rgba(167,139,250,.12)}
+  .lv-multi::before{content:"≡";margin-right:4px;font-weight:700;opacity:.9}
+  .lv-single{color:var(--muted-fg);border-color:var(--border);background:var(--surface)}
+  .side-badge{font-size:11px;font-weight:700;border-radius:6px;padding:3px 8px}
+  .side-buy{color:var(--up);background:rgba(240,80,80,.12);border:1px solid rgba(240,80,80,.4)}
+  .side-sell{color:var(--down);background:rgba(94,212,173,.12);border:1px solid rgba(94,212,173,.4)}
+  .sc-break{font-family:var(--mono);font-size:12px;color:var(--fg-2);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .sc-break .term{background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:3px 8px}
+  .sc-break .op{color:var(--faint)}
+  .sc-break .eq{color:var(--res);font-weight:700}
+  .sc-meta{font-size:11px;color:var(--faint)}
+  .sc-rule{font-size:10px;color:var(--faint);opacity:.8}
+  .hit-pills{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 16px 0}
+  .hit-pills .pg-label{font-size:11px;color:var(--faint);font-weight:600;letter-spacing:.05em}
+  .hit-pill{font-family:var(--mono);font-size:11px;border:1px solid var(--border);background:var(--surface-2);color:var(--fg-2);border-radius:999px;padding:5px 12px;transition:.15s;display:inline-flex;align-items:center;gap:6px}
+  .hit-pill:hover{border-color:var(--accent-border);color:var(--fg)}
+  .hit-pill.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700}
+  .hit-pill .slv{color:var(--warn);font-weight:700}
+  .dev-b{font-family:var(--mono);font-weight:700;font-size:11px;border-radius:5px;padding:1px 6px;margin-left:5px}
+  .dev-b.ok{color:var(--ok);background:rgba(94,212,173,.14)}
+  .dev-b.mid{color:var(--warn);background:var(--warn-soft)}
+  .dev-b.no{color:var(--err);background:rgba(240,80,80,.14)}
+  .pair-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:0 16px 16px;font-family:var(--mono);font-size:12px}
+  .pair-row .pi{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:7px 12px;display:inline-flex;align-items:center;gap:6px}
+  .pair-row .pi .pl{color:var(--faint);font-size:11px}
+  .pair-row .form-badge{border-radius:var(--radius-sm);padding:7px 12px;font-weight:700;font-size:12px;border:1.5px solid var(--res-border);background:var(--res-soft);color:var(--res)}
+  .pair-row .form-badge.dim{border-color:var(--border);background:var(--surface-2);color:var(--muted-fg)}
+  .lf6-msg{padding:26px 20px;text-align:center;color:var(--muted-fg);font-size:12px}
+  /* 区间套整宽卡主体（2026-12-12 C 方案）：时间轴 + 三条右端对齐嵌套条 + 底部徽标，纯 div 不用 SVG。
+     列宽用变量固定：--nl 左标签列、--nr 右标签列、--ng 列间距；时间轴与终2 竖线吃同一组变量，保证与条区对齐。
+     文字规格对齐本页 .kv：标签 12px/--muted-fg，数值 12px/600/--fg 右对齐，价格 13px 等宽。 */
+  .nest-view{display:flex;flex-direction:column;gap:8px}
+  .nv-block{--nl:104px;--nr:200px;--ng:16px}
+  /* 并列布局下左卡变窄：窄屏收紧左标签与角色列，优先保条区可读宽度（--nl 100 容得下 81.36 + 18/04/12） */
+  @media(min-width:901px) and (max-width:1140px){.nv-block{--nl:100px;--nr:160px}}
+  .nv-block+.nv-block{padding-top:8px;border-top:1px dashed var(--border-soft)}
+  /* 时间轴：3 个刻度只占条区宽度，刻度下方一条 --border 细线 */
+  .nv-axis{position:relative;height:18px;margin:0 calc(var(--nr) + var(--ng)) 0 calc(var(--nl) + var(--ng))}
+  .nv-axis::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--border)}
+  .nv-axis .tk{position:absolute;top:0;left:0;font-size:12px;line-height:1.25;color:var(--muted-fg);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .nv-axis .tk.end{left:auto;right:0}
+  .nv-row{display:grid;grid-template-columns:var(--nl) minmax(24px,1fr) minmax(0,var(--nr));align-items:center;gap:var(--ng);padding:4px 0;border-bottom:1px dashed var(--border-soft)}
+  .nv-row:last-child{border-bottom:0}
+  .nv-k{display:flex;align-items:baseline;gap:6px;min-width:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .nv-k b{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--fg)}
+  .nv-k span{font-size:12px;color:var(--muted-fg)}
+  .nv-v{display:flex;align-items:baseline;justify-content:flex-start;gap:5px;font-size:12px;font-weight:600;color:var(--fg);text-align:left;min-width:0;font-variant-numeric:tabular-nums;flex-wrap:wrap;row-gap:2px}
+  .nv-v .nv-sep{color:var(--faint);font-weight:400}
+  .nv-tag{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .nv-n{color:var(--faint);font-weight:400;flex:none}
+  /* 交叉验证徽标（2026-12-13）：自研价差域 × chan.py MACD 域 T1/T1P。
+     双判共振用实心高亮；仅 chan.py 单判用描边虚底，与自研形态词并列不顶替。 */
+  .nv-x{flex:none;padding:0 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:17px;white-space:nowrap}
+  .nv-x.on{background:var(--res-soft);color:var(--res);border:1px solid var(--res)}
+  .nv-x.only{background:transparent;color:var(--muted-fg);border:1px dashed var(--border)}
+  .nv-track{position:relative;height:10px}
+  .nv-rows{position:relative}
+  .nv-bar{position:absolute;right:0;top:0;bottom:0;border-radius:3px;transition:filter .15s}
+  /* 同色递减（2026-12-13 用户裁定，见区间套示意条稿）：所有层级统一用最下方条颜色 --accent，
+     往上透明度递减 1.0 → 0.68 → 0.45 → 0.22，具体值由行内联 opacity 设置；条宽按 √ 跨度比例 */
+  .nv-outer,.nv-mid,.nv-inner{background:var(--accent)}
+  .nv-row:hover .nv-bar{filter:brightness(1.18)}
+  /* 终2 竖虚线：与条区右边缘重合（条 right:0），贯穿三条 */
+  .nv-line{position:absolute;left:calc(var(--nl) + var(--ng));right:calc(var(--nr) + var(--ng));top:0;bottom:0;pointer-events:none;border-right:1px dashed var(--border)}
+  .nv-line-solo{border-right:0}
+  .nv-dot{position:absolute;right:-4px;top:-2px;width:7px;height:7px;border-radius:50%;background:var(--res);box-shadow:0 0 0 3px var(--res-soft)}
+  /* 底部徽标行：kv 同规格 12px，分数已进卡头，这里不重复 */
+  .nv-badges{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--muted-fg);margin-top:8px}
+  .nv-badges b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+  .nv-badges i{font-style:normal;color:var(--faint)}
+  .nv-badges .nv-hint{color:var(--faint)}
+  /* 徽标前的绿色圆点：与图中「● 共同终2」一致 */
+  .nv-dot-i{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none;align-self:center}
+  .grp-divider{margin:2px 16px 0;padding:10px 0 0;border-top:1px dashed var(--border-soft);font-size:11px;color:var(--faint);letter-spacing:.06em}
+  /* chan.py 买卖点明细（链 C 下方） */
+  .bsp-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:2px}
+  .bsp-table th{text-align:left;color:var(--faint);font-weight:600;padding:4px 6px;border-bottom:1px solid var(--border-soft);letter-spacing:.06em;white-space:nowrap}
+  .bsp-table td{padding:4px 6px;border-bottom:1px dashed var(--border-soft);font-variant-numeric:tabular-nums}
+  .bsp-table tr:last-child td{border-bottom:0}
+  .bsp-table td.up{color:var(--up)} .bsp-table td.dn{color:var(--down)}
+
+  .toast{position:fixed;left:50%;bottom:34px;transform:translate(-50%,24px);opacity:0;pointer-events:none;
+    background:var(--surface);border:1px solid var(--accent);border-radius:12px;padding:12px 18px;
+    box-shadow:0 18px 50px -12px rgba(0,0,0,.8);font-size:12px;transition:.28s cubic-bezier(.2,.8,.2,1);z-index:50}
+  .toast.show{transform:translate(-50%,0);opacity:1}
+
+  /* 键盘焦点统一描边 */
+  button:focus-visible, a:focus-visible, [role="radio"]:focus-visible, [role="checkbox"]:focus-visible,
+  .back:focus-visible, .seg2 button:focus-visible, .hit-pill:focus-visible, .verdict .btn:focus-visible{
+    outline:2px solid var(--accent);outline-offset:2px;
+  }
+
+  @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./screen-result.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+      返回
+    </a>
+    <div class="crumb">
+      <a href="./screen-setup.html">选股</a><span class="sep">/</span>
+      <a href="./screen-setup.html">条件设置</a><span class="sep">/</span>
+      <a href="./screen-result.html">选股结果</a><span class="sep">/</span>
+      <span class="cur">数字选股参数</span>
+    </div>
+    <div class="top-spacer"></div>
+    <span class="pill-ver" id="pillVer">LF6</span>
+  </div>
+
+  <div class="page-head">
+    <div class="ph-main">
+      <h1><span class="dot"></span>数字选股 · 三链参数
+        <span class="code-pill" id="codePill">…</span>
+      </h1>
+      <div class="sub" id="subLine">数据加载中…</div>
+    </div>
+    <div class="quote">
+      <div class="q"><span class="lab">现价</span><span class="val" id="qPrice">…</span></div>
+      <div class="q-divider"></div>
+      <div class="q"><span class="lab">涨跌幅</span><span class="pct" id="qPct">…</span></div>
+      <div class="q-divider"></div>
+      <div class="reso-badge"><span class="n" id="resoN">…</span><span class="t">级别共振</span></div>
+    </div>
+  </div>
+
+  <!-- 区块① 数字三链 · 共振明细 -->
+  <div class="card">
+    <div class="section-head">
+      <div class="idx">1</div>
+      <h2>数字三链 · 共振明细</h2>
+      <span class="tag">LF6 · 六方周期·数字维度</span>
+    </div>
+
+    <!-- 选股共振分数卡（与页头「级别共振」两套体系，命名隔离） -->
+    <div class="lf6-score-wrap" id="lf6Score" style="display:none"></div>
+
+    <!-- 命中链选择（多命中时切换） -->
+    <div class="hit-pills" id="hitPills" style="display:none"></div>
+
+    <!-- LF6 数字三链（与下方结构三链同卡片规格） -->
+    <div class="chain-grid" id="lf6Grid" style="display:none">
+
+      <!-- A链 -->
+      <div class="chain A">
+        <div class="chain-head">
+          <span class="ch-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg></span>
+          <span class="ch-title">A链 · 价格刻度</span>
+          <span class="ch-hit" id="lf6hitA"><span class="pip"></span>…</span>
+        </div>
+        <div class="chain-body" id="lf6bodyA"></div>
+      </div>
+
+      <!-- B链 -->
+      <div class="chain B">
+        <div class="chain-head">
+          <span class="ch-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18l5-7 4 3 5-8 2 3"/><circle cx="8" cy="12" r="1.6"/></svg></span>
+          <span class="ch-title">B链 · LF6 数字</span>
+          <span class="ch-hit" id="lf6hitB"><span class="pip"></span>…</span>
+        </div>
+        <div class="chain-body" id="lf6bodyB"></div>
+      </div>
+
+      <!-- C链 -->
+      <div class="chain C">
+        <div class="chain-head">
+          <span class="ch-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></svg></span>
+          <span class="ch-title">C链 · 价格刻度</span>
+          <span class="ch-hit" id="lf6hitC"><span class="pip"></span>…</span>
+        </div>
+        <div class="chain-body" id="lf6bodyC"></div>
+      </div>
+
+    </div>
+
+    <!-- 三对 dev + 共振形态档 -->
+    <div class="pair-row" id="pairRow" style="display:none"></div>
+
+    <div class="lf6-msg" id="lf6Msg">选股任务加载中…</div>
+
+    <div class="grp-divider" id="structDivider" style="display:none">结构三链 · 辅助参考</div>
+    <div class="chain-grid" id="chainGrid">
+
+      <!-- 链A -->
+      <div class="chain A">
+        <div class="chain-head">
+          <span class="ch-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg></span>
+          <span class="ch-title">结构分层<small>分型 → 笔 → 线段</small></span>
+          <span class="ch-hit" id="hitA"><span class="pip"></span>…</span>
+        </div>
+        <div class="chain-body" id="bodyA">
+          <div class="grp"><div class="grp-title">加载中</div><div class="kv"><span class="k">数据</span><span class="v">加载中…</span></div></div>
+        </div>
+      </div>
+
+      <!-- 链B -->
+      <div class="chain B">
+        <div class="chain-head">
+          <span class="ch-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18l5-7 4 3 5-8 2 3"/><circle cx="8" cy="12" r="1.6"/></svg></span>
+          <span class="ch-title">中枢结构<small>zd ↔ zg 区间</small></span>
+          <span class="ch-hit" id="hitB"><span class="pip"></span>…</span>
+        </div>
+        <div class="chain-body" id="bodyB">
+          <div class="grp"><div class="grp-title">加载中</div><div class="kv"><span class="k">数据</span><span class="v">加载中…</span></div></div>
+        </div>
+      </div>
+
+      <!-- 链C -->
+      <div class="chain C">
+        <div class="chain-head">
+          <span class="ch-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></svg></span>
+          <span class="ch-title">背驰信号<small>顶 / 底背驰 → 候选</small></span>
+          <span class="ch-hit" id="hitC"><span class="pip"></span>…</span>
+        </div>
+        <div class="chain-body" id="bodyC">
+          <div class="seg2" id="cSeg" role="tablist" aria-label="链C 背驰方向">
+            <button type="button" class="on" data-k="bearish" role="tab" aria-selected="true">顶背驰</button>
+            <button type="button" data-k="bullish" role="tab" aria-selected="false">底背驰</button>
+          </div>
+          <div id="cBody">
+            <div class="grp"><div class="grp-title">加载中</div><div class="kv"><span class="k">数据</span><span class="v">加载中…</span></div></div>
+          </div>
+          <div id="bspList" style="display:none">
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 区块② 共振标识 -->
+  <div class="card">
+    <div class="section-head">
+      <div class="idx">2</div>
+      <h2>级别共振标识</h2>
+      <span class="tag" id="cardTag">三级BSP · 窗口 30</span>
+      <span class="cs-foot" id="csFoot"></span>
+    </div>
+    <div class="reso-grid">
+      <!-- 左列 2fr：区间套卡（卡头 + 两端时间轴 + 圆环 + 三条 + 底部徽标） -->
+      <div class="verdict">
+        <div class="nv-cap">
+          <span class="ch-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg></span>
+          <span class="ch-title"><span id="vName">级别区间套</span><small>外层 → 中层 → 内层</small></span>
+          <div class="d" id="vDesc"></div>
+        </div>
+        <div class="big">
+          <div class="ring" id="resRing" style="--p:0"><span class="rv" id="resRv">共振</span></div>
+          <div class="nest-main">
+            <!-- 区间套条（2026-12-12 C 方案）：时间轴 + 同终2 多起点链，替代原 1w/1d/5m 三小块 -->
+            <div class="nest-view" id="nestView" style="display:none"></div>
+            <!-- 回退：无 hits 或点数缺失时，本卡按原来的圆环 + 1w/1d/5m 展示 -->
+            <div class="chain-status" id="csBox"></div>
+          </div>
+        </div>
+        <button class="btn" id="viewBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-5 3 3 5-7"/></svg>
+          打开 AI 分析工作台
+        </button>
+      </div>
+
+      <!-- 右列 1fr：三级买卖点列表，纵向铺满该列 -->
+      <div class="checks" id="checksBox">
+        <div class="check-row"><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+          <span class="clab">数据加载中…</span></div>
+      </div>
+    </div>
+
+    <!-- 双口径并列：LF6 数字层摘要（引用已渲染的三链明细，零新增请求） -->
+    <div class="lf6-summary" id="lf6Summary" style="display:none">
+      <div class="lf6-summary-title">LF6 共振（数字层 · 六方周期）</div>
+      <div class="lf6-summary-meta" id="lf6SummaryMeta">…</div>
+    </div>
+
+    <!-- 双口径维度差异说明：LF6（周期数字）与 4级（结构联立）不同维度，方向相反时不强行统一 -->
+    <div class="dual-note" id="dualNote" style="display:none">
+      两口径维度不同（<b>周期数字</b> vs <b>结构联立</b>），需分别判据，不强行统一。
+    </div>
+
+    <div class="converge">
+      <div class="converge-title" id="cvTitle">级别收敛示意（加载中…）</div>
+      <svg viewBox="0 0 800 220" role="img" aria-label="各级别在当前时间点收敛">
+        <defs>
+          <linearGradient id="gA" x1="0" x2="1"><stop offset="0" stop-color="#38BDF8" stop-opacity=".25"/><stop offset="1" stop-color="#38BDF8"/></linearGradient>
+          <linearGradient id="gB" x1="0" x2="1"><stop offset="0" stop-color="#38BDF8" stop-opacity=".4"/><stop offset="1" stop-color="#38BDF8"/></linearGradient>
+          <linearGradient id="gC" x1="0" x2="1"><stop offset="0" stop-color="#38BDF8" stop-opacity=".55"/><stop offset="1" stop-color="#38BDF8"/></linearGradient>
+        </defs>
+        <g id="cvG"></g>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/ui/ui.js"></script>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var toast=$('toast'),timer;
+  function showToast(msg){toast.innerHTML=msg;toast.classList.add('show');clearTimeout(timer);timer=setTimeout(function(){toast.classList.remove('show');},2600);}
+
+  /* 版本号：优先任务 result.engine_version；无任务上下文时读 ranking-pool 快照 */
+  function applyVer(v){
+    var s=(v===null||v===undefined)?'':String(v).trim();
+    var pill=document.getElementById('pillVer');
+    if(pill&&s)pill.textContent='LF6 · '+s;
+  }
+
+  /* ---------- 参数 ---------- */
+  var DEFAULT_CODE='300293';   /* 无 code 参数时的演示标的（与选股结果页无任务态兜底一致） */
+  var params=new URLSearchParams(location.search);
+  var raw=(params.get('code')||'').trim();
+  var noCode=!raw;
+  /* ScreenHit.code 带 sh./sz./bj. 前缀（如 sh.600671），canonical_symbol 不识别此格式，
+     会走到 provider 全失败 503；裸码 600671 由后端自动补 .SS/.SZ/.BJ，必须剥离前缀 */
+  var m=raw.match(/^(?:sh|sz|bj)\.(\d{6})$/i);
+  var code=noCode?DEFAULT_CODE:(m?m[1]:raw);
+  /* 批次五 T1：返回链路。row 用带前缀的原始代码（与三级行 data-code 一致） */
+  var tid=(params.get('task')||'').trim();
+  var backHref='./screen-result.html'
+    +(tid?'?task='+encodeURIComponent(tid)+(raw?'&row='+encodeURIComponent(raw):''):'');
+  /* L182 返回链接（静态 HTML）统一指向 backHref */
+  (function(){var el=document.querySelector('.topbar a.back');if(el)el.setAttribute('href',backHref);})();
+
+  /* ---------- 工具 ---------- */
+  function esc(s){return SFUI.esc(s);}
+  function isNum(v){return typeof v==='number'&&isFinite(v);}
+  function f2(v){return isNum(v)?v.toFixed(2):'-';}
+  function f0(v){return isNum(v)?String(Math.round(v)):'-';}
+  function txt(v){return (v===null||v===undefined||v==='')?'-':esc(String(v));}
+  function pct1(v){return isNum(v)?(v*100).toFixed(1)+'%':'-';}
+  function kv(k,v){return '<div class="kv"><span class="k">'+k+'</span><span class="v">'+v+'</span></div>';}
+  function grp(t,rows){return '<div class="grp"><div class="grp-title">'+esc(t)+'</div>'+rows.join('')+'</div>';}
+
+  var STRUCT={trend_up:'上升趋势',trend_down:'下降趋势',center_oscillation:'中枢震荡',insufficient_history:'数据不足',unknown:'未知'};
+  var DIR={up:'向上',down:'向下'};
+  var QUALITY={pass:'通过',warn:'警告',fail:'失败'};
+  var DECISION={candidate:'候选成立',not_present:'不存在',insufficient_evidence:'证据不足'};
+  var UNIT={stroke:'笔',segment_proxy:'线段代理'};
+  var VERDICT={resonance:'级别共振',partial:'部分共振',observe:'观察',weak:'弱共振',conflict:'级别冲突',no_trade_signal:'无候选信号',insufficient_data:'数据不足'};
+  var ROLES=[['trade','操作'],['confirm','确认'],['trigger','触发'],['review','回看']];
+  var CK_OK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+  var CK_NO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var CK_MID='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>';
+  var CK_UP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>';
+  var CK_DN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12l7 7 7-7"/></svg>';
+  var CK_NONE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>';
+  /* side：'buy' 买 / 'sell' 卖 / 'none' 无买卖点；给了 side 就走方向图标（复用 .ch-ico.dir），否则保持原判定态图标 */
+  function checkRow(ok,lab,info,status,side){
+    var st=status||(ok?'ok':'fail');
+    var cls=st==='ok'?'':(st==='warn'?' warn':(st==='neutral'?' neutral':' no'));
+    var icon=st==='ok'?CK_OK:(st==='warn'?CK_MID:(st==='neutral'?CK_MID:CK_NO));
+    var head=(side==='buy'||side==='sell'||side==='none')
+      ? '<span class="ch-ico dir '+side+'">'+(side==='buy'?CK_UP:(side==='sell'?CK_DN:CK_NONE))+'</span>'
+      : '<span class="ck'+cls+'">'+icon+'</span>';
+    return '<div class="check-row">'+head+
+      '<span class="clab" title="'+esc(lab)+'">'+esc(lab)+'</span>'+
+      (info?'<span class="cinfo" title="'+esc(String(info).replace(/<[^>]*>/g,''))+'">'+info+'</span>':'')+'</div>';
+  }
+  function timeline(nodes){
+    var pts=nodes.map(function(n){return {n:n,px:Math.max(4,Math.min(96,n.x*100)),alt:false};});
+    /* 相邻节点横向间距 <9% 时标签会重叠：非「今」节点标签下沉到线下方 */
+    for(var i=0;i<pts.length;i++){
+      for(var j=i+1;j<pts.length;j++){
+        if(Math.abs(pts[i].px-pts[j].px)<9){
+          if(pts[i].n.cls==='now'){pts[j].alt=true;}
+          else if(pts[j].n.cls==='now'){pts[i].alt=true;}
+          else{pts[i].alt=true;}
+        }
+      }
+    }
+    var h='<div class="mini-tl"><div class="ln"></div>';
+    pts.forEach(function(p){
+      var cls=p.n.cls+(p.px<=10?' e-l':'')+(p.px>=90?' e-r':'')+(p.alt?' alt':'');
+      h+='<div class="nd '+cls+'" style="left:'+p.px.toFixed(1)+'%"><span class="lab">'+esc(p.n.lab)+'</span><span class="pt"></span></div>';
+    });
+    return h+'</div>';
+  }
+  function idxOfDate(bars,ds){
+    if(!ds)return null;
+    var day=String(ds).slice(0,10),idx=null;
+    for(var i=0;i<bars.length;i++){if(String(bars[i].date).slice(0,10)<=day){idx=i;}else{break;}}
+    return idx;
+  }
+
+  /* ---------- LF6 纯函数（1:1 对照 private_ext/p21_engine/lf6_core.py，展示层换算不改算法） ---------- */
+  function normC(c){return c<1?c*100:(c>100?c/100:c);}
+  function lf6ang(t){
+    var r=Math.max(1,Math.floor(Math.sqrt(Math.abs(t-1))/1.732+0.5));
+    var rs=3*(r*r-r);
+    return Math.floor((t-rs)/(6*r)*360);
+  }
+  function lf6dev(a,b){
+    var d=Math.abs(a-b);
+    if(d>180)d=360-d;
+    d-=90*Math.floor(d/90);
+    if(d>45)d=90-d;
+    return d;
+  }
+  function lf6tq(c){return 50*(Math.sqrt(4*normC(c)+1)+1);}
+  function lf6th(c){return 50*(Math.sqrt(4*normC(c)-3)+1);}
+  function lf6tl(c){return 50*(Math.sqrt(4*normC(c)-3)-1);}
+  function devBadge(d){
+    if(!isNum(d))return '';
+    if(d<=5)return '<span class="dev-b ok">≤5</span>';
+    if(d<=10)return '<span class="dev-b mid">≤10</span>';
+    return '<span class="dev-b no">&gt;10</span>';
+  }
+  function devText(d){
+    return d===null?'-':(d<=5?'≤5':(d<=10?'≤10':'>10'));
+  }
+  function devState(d){return !isNum(d)?'na':(d<=5?'ok':(d<=10?'mid':'no'));}
+  function fmtD(d){
+    if(!d)return '-';
+    var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(d));
+    return m?m[1].slice(2)+'/'+m[2]+'/'+m[3]:String(d);
+  }
+
+  /* ---------- 数字三链 · 共振明细（GET /api/screen/tasks/{tid}，零新增接口） ---------- */
+  var LEVEL_CLS={'强共振':'lv-strong','共振':'lv-res','同位多签':'lv-multi','单签':'lv-single'};
+  var LEVEL_BASE={'强共振':100,'共振':80,'同位多签':60,'单签':40};
+  var BSP_CARD_MAX=3;   /* 三级 BSP 卡满分：趋势/线段/笔 三级别 */
+  function bareCode(c){return String(c||'').replace(/^(sh|sz|bj)\./i,'');}
+
+  /* ---------- 区间套条（2026-12-12 施工单，方案 A：纯前端聚合） ----------
+     数据只读：hits 提供 pos / t2pos / v1 / dev / tag / start_level，共振点取 result.resonance 的 point。
+     不重算判据、不改评分与排序，缺字段时静默少渲染一行，不抛错。 */
+  var NEST_ROLE={outer:'外层',mid:'中层',inner:'内层'};   /* 角色词只保留层级方位，级别描述交给 tag 列 */
+  var NEST_MIN_PCT=6;      /* 最短条宽度下限（%）：√ 压缩后极小跨度仍可能 <6%，兜底防不可见 */
+  var NEST_FADE=[1,.68,.45,.22];   /* 同色递减透明度档位，索引 0=最内层（基准 1），向上递减 */
+  /* 条长 = 起点距今 − 终2 距今（起点→终2 的跨度）。A 链无终1（v1 为 -999xxx 占位）也只看 t2pos，
+     不依赖 v1；两者都不可用时退化为等宽，不报错。 */
+  function nestSpanOf(g){
+    var p=isNum(g.pos)?g.pos:null, t=isNum(g.t2pos)?g.t2pos:null;
+    if(p!==null&&t!==null&&p-t>0)return p-t;
+    var v=(isNum(g.v1)&&p!==null&&g.v1<p)?g.v1:null;
+    if(p!==null&&v!==null&&p-v>0)return p-v;
+    return 1;
+  }
+  function nestYMD(d){var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(d||''));return m?(m[1]+'-'+m[2]+'-'+m[3]):'-';}
+  function nestYM(d){var m=/^(\d{4})-(\d{2})/.exec(String(d||''));return m?(m[1]+'-'+m[2]):'-';}
+  /* 同终2 + 同向的 hits 归为同一共振点；起点相同的多条链合并为一行（只取 dev 最小那条做标签） */
+  /* 背驰状态（2026-12-12 用户裁定）：优先段级 achain.seg_otype（R9 写入），其次笔级 achain.形态
+     的「趋势/盘整」前缀，再次 hits 直挂的 div/divergence/beichi/ratio 等字段。
+     三处都取不到返回 null，渲染为「背驰未判定」，不猜不编，也不拿池来源 tag 顶替。 */
+  function nestBcOf(h){
+    if(!h)return null;
+    var a=h.achain||{};
+    var raw=a.seg_otype||a['形态']||h.otype||null;
+    if(!raw){
+      var ks=['div_type','divergence','beichi','ratio','div'];
+      for(var i=0;i<ks.length;i++){
+        var v=h[ks[i]];
+        if(v!==undefined&&v!==null&&typeof v!=='object'){raw=String(v);break;}
+      }
+    }
+    if(!raw)return null;
+    var s=String(raw);
+    if(s.indexOf('趋势')>=0)return '趋势背驰';
+    if(s.indexOf('盘整')>=0)return '盘整背驰';
+    return s;                       /* 其它形态值原样显示，不映射 */
+  }
+  function nestGroupOf(hits,end2Date,end2Price,up){
+    var map={},arr=[];
+    (hits||[]).forEach(function(h){
+      if(!h)return;
+      if(h.end2_date&&end2Date){if(String(h.end2_date)!==String(end2Date))return;}
+      else if(isNum(h.end2_price)&&isNum(end2Price)&&Math.abs(h.end2_price-end2Price)>0.005)return;
+      if((h.up===true)!==up)return;
+      var k=String(h.date||'')+'|'+(isNum(h.price)?h.price:'');
+      var g=map[k];
+      if(!g){
+        g=map[k]={start_date:h.date,start_price:h.price,pos:h.pos,v1:h.v1,t2pos:h.t2pos,dev:null,tag:h.tag,start_level:h.start_level,n:0,bc:null};
+        arr.push(g);
+      }
+      g.n++;
+      if(!g.bc)g.bc=nestBcOf(h);    /* 同起点多条链：取第一条能判出形态的 */
+      if(isNum(h.dev)&&(g.dev===null||h.dev<g.dev)){g.dev=h.dev;g.tag=h.tag;g.start_level=h.start_level;}
+    });
+    /* 起点越早（距今越大）越靠外，与 pc_depth 升序一致 */
+    arr.sort(function(a,b){
+      return ((isNum(b.pos)?b.pos:0)-(isNum(a.pos)?a.pos:0))||String(a.start_date||'').localeCompare(String(b.start_date||''));
+    });
+    return arr;
+  }
+  /* ---------- 区间套卡（2026-12-13 施工单：chan.py 原生生成） ----------
+     数据只读 state.chan.suites（后端 build_nest_suite 产出，由 chan.py 三级 BSP
+     bsp_store_flat_dict 按「同一终2 ±3 根」聚合出 ≥2 个级别）。
+     图形口径（2026-12-13 用户裁定 A）：每条的长度 = 该级「起点 → 终2」的真实根数，
+     右端对齐同一条终2 竖线，外层长、内层短，天然嵌套；不做等距假宽度。
+     窗口 = 终2 距末根根数 < win（日线一根 = 一个交易日，与选股 gate 同口径）；
+     窗口内无套时显示空态并注明全历史有几组，不隐藏整卡。 */
+  var NEST_ROLE_LV={segseg:'走势',seg:'线段',bi:'笔'};
+  /* 层位词：最外层=最大级别，小一级=最小级别（笔），两级时只有最外层与小一级，三级才出现大一级 */
+  function nestPosName(i,n){
+    if(n<=1)return '单级';
+    if(i===0)return '最外层';
+    if(i===n-1)return '小一级';
+    return '大一级';
+  }
+  function renderNestSuiteHtml(suites,barsLen){
+    var arr=suites||[],scope=cardWindow();
+    if(!arr.length){
+      return '<div class="nv-empty">chan.py 全历史未生成区间套买卖点（需同一终2 上至少 2 个级别同时出 BSP）</div>';
+    }
+    if(!isNum(barsLen))return '<div class="nv-empty">待行情就绪</div>';
+    /* 窗口内筛套：终2 距今 < win 才展示；排序改为最新在前 */
+    var inWin=arr.filter(function(s){return (barsLen-1-s.t2_bar)<scope;}).reverse();
+    if(!inWin.length){
+      var newest=arr[arr.length-1];
+      return '<div class="nv-empty">近 '+f0(scope)+' 个交易日内无 chan.py 买卖点'+
+        '（全历史共 '+f0(arr.length)+' 条，最近一条在 '+esc(nestYMD(newest.t2_date))+
+        '，距今 '+f0(barsLen-1-newest.t2_bar)+' 个交易日）</div>';
+    }
+    /* 数字层聚合（链数/min_dev）由 renderNestCard 缓存的首个共振点提供；无任务时这两项不出 */
+    var p0=((window.__lastNestArgs&&window.__lastNestArgs.points)||[])[0]||{};
+    var blocks=inWin.map(function(s){
+      var lv=s.levels||[];
+      /* 以最外层（跨度最大）为基准归一，保证同一套内条长可比、右端共享终2 */
+      var spans=lv.map(function(m){
+        return isNum(m.begin_bar)?Math.max(1,s.t2_bar-m.begin_bar):0;
+      });
+      var maxSpan=Math.max.apply(null,spans.concat([1]));
+      var last=lv.length-1;
+      var widths=lv.map(function(m,i){
+        /* 条宽 = √(跨度 ÷ 最大跨度) × 100%，最短保底 6%（示意图口径，非时间等比） */
+        var pct=spans[i]>0?Math.sqrt(spans[i]/maxSpan)*100:0;
+        return Math.min(100,Math.max(NEST_MIN_PCT,pct));
+      });
+      /* 时间轴：每个起点一个刻度，落在该级条的左端（条右端统一对齐终2） */
+      var axis=lv.map(function(m,i){
+        var ym=String(m.begin_date||'').slice(0,7)||'-';
+        return '<span class="tk" style="left:'+(100-widths[i]).toFixed(1)+'%" title="'+esc(nmOf(m))+'起点 '+esc(String(m.begin_date||'-'))+'">'+esc(ym)+'</span>';
+      }).join('');
+      function nmOf(m){return NEST_ROLE_LV[m.level]||m.level||'-';}
+      var rows=lv.map(function(m,i){
+        var role=(lv.length===1)?'inner':(i===0?'outer':(i===last?'inner':'mid'));
+        var op=NEST_FADE[last-i]||1;
+        var name=nestPosName(i,lv.length);
+        var kHtml=isNum(m.begin_price)
+          ? '<div class="nv-k"><b>'+f2(m.begin_price)+'</b><span>'+esc(fmtD(m.begin_date))+'</span></div>'
+          : '<div class="nv-k"><span>起点未知</span></div>';
+        /* 行尾只出结论：层位 · 级别名 · 背驰性质（不显示背驰率数值） */
+        var nature=m.nature?('<span class="nv-sep">·</span><span>'+esc(m.nature)+'</span>'):'';
+        return '<div class="nv-row">'+
+          kHtml+
+          '<div class="nv-track"'+(spans[i]>0?' title="起点 → 终2 共 '+f0(spans[i])+' 根"':'')+'><i class="nv-bar nv-'+role+'" style="width:'+widths[i].toFixed(1)+'%;opacity:'+op+'"></i></div>'+
+          '<div class="nv-v"><span>'+esc(name)+'</span><span class="nv-sep">·</span><span>'+esc(nmOf(m))+'</span>'+nature+'</div>'+
+        '</div>';
+      }).join('');
+      /* 共振徽标：套内有几级就出几枚（走势/段级/笔级各一枚），层位由高到低。
+         一类/盘整一类（type 1/1p，背驰确认）用实心 on；二类/三类用描边 only。 */
+      var LV_TAG={segseg:'走势',seg:'段级',bi:'笔级'};
+      var t1Pills=lv.map(function(m){
+        var tag=LV_TAG[m.level]||m.level||'级别';
+        var cls=(m.type==='1'||m.type==='1p')?'on':'only';
+        return '<span class="nv-x '+cls+'" title="chan.py '+tag+'买卖点（'+
+          (m.nature||('类型 '+m.type))+'，MACD 域独立佐证）@'+esc(nestYMD(m.date))+'">×'+tag+
+          esc(String(m.type))+'</span>';
+      }).join('');
+      var p0Match=!!(p0&&isNum(p0.price)&&p0.side===(s.is_buy?'buy':'sell')&&
+        p0.date&&s.t2_date&&String(p0.date)===String(s.t2_date));
+      return '<div class="nv-block">'+
+        (lv.length>1?'<div class="nv-axis">'+axis+'</div>':'')+
+        '<div class="nv-rows">'+rows+
+          '<div class="nv-line'+(lv.length>1?'':' nv-line-solo')+'"><i class="nv-dot"></i></div>'+
+        '</div>'+
+        /* 徽标行：价格恒取当前套的终2；链数/min_dev 只在任务共振点与当前套同向同终2 时才展示 */
+        '<div class="nv-badges">'+
+          (s.level_count>1
+            ? '<span>'+(s.is_buy?'共振买点':'共振卖点')+' <b>'+f2(p0Match?p0.price:s.t2_price)+'</b></span>'
+            : '<span title="仅单一级别命中（chan.py 单级 BSP），未构成多级别区间套"><span>单级'+(s.is_buy?'买点':'卖点')+'</span> <b>'+f2(p0Match?p0.price:s.t2_price)+'</b> <span class="nv-hint">未成套</span></span>')+
+          '<i>·</i>'+
+          (p0Match&&isNum(p0.chain_count)?'<span><b>'+f0(p0.chain_count)+'</b> 链</span><i>·</i>':'')+
+          (p0Match&&isNum(p0.min_dev)?'<span>min_dev <b>'+f0(p0.min_dev)+'</b></span><i>·</i>':'')+
+          t1Pills+
+          '<span class="nv-hint" title="条长按 √(跨度 ÷ 最大跨度) 压缩，只表示嵌套层级先后，不代表严格时间比例">条长示意</span>'+
+        '</div>'+
+      '</div>';
+    });
+    return blocks.join('');
+  }
+  /* 回退：整卡按原来的「圆环 + 1w/1d/5m」展示。有共振结果时按缓存重画，避免停在空白 */
+  function nestCardFallback(){
+    /* chan.py 区间套只依赖 /api/quote 的 state.chan.suites，与 LF6 选股任务无关：
+       chan 数据一到就由区间套卡接管（有套出套、无套出空态），不被任务失败连带隐藏 */
+    if(window.__lastChanReady && renderNestCard(null,null))return;
+    window.__nestCardOn=false;
+    var box=$('nestView');
+    if(box){box.style.display='none';box.innerHTML='';}
+    var cs=$('csBox');
+    if(cs)cs.style.display='';
+    var r=window.__lastRes;
+    if(!r||r.__error)return;
+    var L=r.levels||{};
+    if(L.trend!==undefined||L.segment!==undefined||L.stroke!==undefined)renderBspCard(r,L);
+    else renderLegacyResonance(r,r.alignment||{},L);
+  }
+  /* 主入口（C 方案）：分数挪到卡头，环心写「共振」、弧按 score/100；返回是否渲染成功 */
+  function renderNestCard(points,hits){
+    var box=$('nestView');
+    if(!box)return false;
+    var list=points||[];
+    window.__lastNestArgs={points:list,hits:hits};   /* 缓存入参：chan 数据后到时可原样重放 */
+    /* chan.py 原生区间套（state.chan.suites）由 renderChains 缓存，此处只读 */
+    var suites=window.__lastChanSuites||[];
+    /* bars_len 与结构分同源（结构层接口返回的 bars），窗口口径与选股 win 一致 */
+    var barsLen=((window.__lastRes&&window.__lastRes.bars)||[]).length||window.__lastBarsLen;
+    if(!isNum(barsLen)||barsLen<=0)barsLen=null;
+    var p0=list[0]||{};
+    var score=isNum(p0.score)?p0.score:(isNum(p0.strength_score)?p0.strength_score:null);
+    var star=isNum(p0.strength)?Math.max(0,Math.min(3,Math.floor(p0.strength))):0;
+    /* 卡头与徽标同源：取窗口内最近一条套的终2（方向决定「共振买点/卖点」） */
+    var nearS=null;
+    suites.forEach(function(s){
+      if(!isNum(barsLen))return;
+      if(barsLen-1-s.t2_bar>=cardWindow())return;
+      if(!nearS||s.t2_bar>nearS.t2_bar)nearS=s;
+    });
+    var html=renderNestSuiteHtml(suites,barsLen);
+    if(!html){nestCardFallback();return false;}
+    box.innerHTML=html;
+    box.style.display='';
+    var cs=$('csBox');
+    if(cs)cs.style.display='none';          /* 有区间套条时不再显示 1w/1d/5m 三小块 */
+    window.__nestCardOn=true;
+    var endDate=nearS?nearS.t2_date:p0.date;
+    var ring=$('resRing'),rv=$('resRv');
+    if(ring&&rv){
+      var pct=isNum(score)?Math.max(0,Math.min(100,score)):0;
+      ring.style.setProperty('--p',pct.toFixed(0));
+      rv.textContent='共振';                /* 环心不再放分数，分数进卡头徽标 */
+    }
+    var vName=$('vName'),vDesc=$('vDesc');
+    if(vName){
+      /* 卡头与徽标同一口径：只有多级别（level_count>1）才叫「共振」，单级如实写「单级」 */
+      var headWord=nearS?((isNum(nearS.level_count)&&nearS.level_count>1)?' · 共振':' · 单级'):'';
+      vName.textContent='级别区间套'+(nearS?(headWord+(nearS.is_buy?'买点 ':'卖点 ')+f2(nearS.t2_price)):'');
+    }
+    if(vDesc){
+      vDesc.innerHTML=
+        '<span>'+esc(code)+'</span>'+
+        (endDate?'<span>·</span><span>截至 '+esc(nestYMD(endDate))+'</span>':'')+
+        '<span>·</span><span>窗口 '+esc(String(cardWindow()))+'</span>'+
+        (isNum(score)?'<span class="nv-score">'+f0(score)+' 分</span>':'')+
+        (star?'<span class="nv-star">'+'★'.repeat(star)+'</span>':'');
+    }
+    return true;
+  }
+
+  function renderLf6(task){
+    var scoreBox=$('lf6Score'),pills=$('hitPills'),grid=$('lf6Grid'),pair=$('pairRow'),msg=$('lf6Msg');
+    $('structDivider').style.display='';
+    function fail(t){
+      msg.style.display='';msg.textContent=t;
+      scoreBox.style.display='none';pills.style.display='none';grid.style.display='none';pair.style.display='none';
+      nestCardFallback();   /* 无命中时共振标识卡回退原圆环 + 1w/1d/5m 展示 */
+    }
+    if(!tid){fail('无选股任务上下文 —— 从选股结果页点「链/共振」进入，可查看本票 LF6 数字三链明细');return;}
+    if(!task||task.__error){fail('选股任务加载失败：'+((task&&task.__error&&task.__error.message)||'任务不存在或已过期'));return;}
+    var result=task.result||{};
+    /* 窗口唯一来源：选股任务窗口（无任务默认 30），仅用于展示，不参与结构层筛点/计分。
+       仅当三级卡数据真的存在时才改卡头标签；开关关闭走旧卡时保持旧标签。 */
+    window.__taskWindow=isNum(task.window)?task.window:(isNum(result.window)?result.window:null);
+    (function(){
+      var r=window.__lastRes, L=(r&&r.levels)?r.levels:{};
+      var isNew=(L.trend!==undefined||L.segment!==undefined||L.stroke!==undefined);
+      var t=$('cardTag');
+      if(t&&isNew){t.textContent='三级BSP · 窗口 '+cardWindow();}
+    })();
+    /* 窗口竞态：任务窗口到达后重绘明细表，保证标签与过滤使用同一个 N（非 30 窗口不能按 30 过滤） */
+    if(window.__renderBsp){window.__renderBsp();}
+    applyVer(result.engine_version);
+    var hits=(result.hits||[]).filter(function(h){return bareCode(h.code)===code;});
+    var points=(result.resonance||[]).filter(function(p){return bareCode(p.code)===code;});
+    /* 子链（二级）—— 只读配对结果，不改任何判定 */
+    var replGroups={};
+    ((result.replication&&result.replication.groups)||[]).forEach(function(g){
+      if(g&&g.group_id)replGroups[g.group_id]=g;
+    });
+    /* REQ-031：组内独立成 hit 的子链（pc_role=son），供父链卡单列二级栏 */
+    function siblingSonOf(h){
+      if(!h||!h.pc_group)return null;
+      if(h.pc_role!=='father'&&h.pc_role!=='both')return null;
+      for(var i=0;i<hits.length;i++){
+        var x=hits[i];
+        if(x!==h&&x.pc_group&&x.pc_group===h.pc_group&&x.pc_role==='son')return x;
+      }
+      return null;
+    }
+    if(!hits.length){
+      var rej=(result.rejected||[]).filter(function(h){return bareCode(h.code)===code;});
+      var extra='';
+      if(rej.length){
+        rej.sort(function(a,b){return (a.dev||999)-(b.dev||999);});
+        extra='；最近候选 '+rej[0].tag+' dev='+txt(rej[0].dev)+'（终1 距最近笔端点 '+txt(rej[0].seg_dist)+' 根）';
+      }
+      fail('该票本次扫描未命中'+extra);return;
+    }
+    msg.style.display='none';
+
+    /* 区间套条：挂到「级别共振标识」主卡，替代原 1w/1d/5m；数据不足时该卡回退原展示 */
+    renderNestCard(points,hits);
+
+    /* 结构卡：每个共振点一张（只列结构事实，不出分数/强度等结论性字段） */
+    var lf6Side=null; /* LF6 数字维度方向：buy=看多，sell=看空，多空混合=null */
+    scoreBox.innerHTML=points.map(function(p){
+      var cls=LEVEL_CLS[p.level]||'lv-single';
+      var side=p.side==='buy'?'<span class="side-badge side-buy">买点 · 跌链</span>':'<span class="side-badge side-sell">卖点 · 涨链</span>';
+      if(p.side==='buy'||p.side==='sell'){lf6Side=lf6Side&&lf6Side!==p.side?'mix':p.side;}
+      return '<div class="lf6-score">'+
+        '<div class="sc-top">'+
+          '<span class="lv-badge '+cls+'">'+esc(p.level||'-')+'</span>'+side+'</div>'+
+        '<div class="sc-meta">链数 '+txt(p.chain_count)+' · 独立起点 '+txt(p.independent_origins)+' · min_dev '+txt(p.min_dev)+' · 终2 '+esc(fmtD(p.date))+' @ '+f2(p.price)+'</div>'+
+      '</div>';
+    }).join('');
+    window.__lf6Side=lf6Side;
+    /* 双口径并列：聚合 LF6 数字层摘要（星档/min_dev/C链数/父子层），供区块②引用 */
+    (function(){
+      var starMap={'强共振':3,'共振':2,'同位多签':1,'单签':1};
+      var top=null;
+      points.forEach(function(p){
+        var base=LEVEL_BASE[p.level]||0;
+        if(top===null||base>top.base)top={base:base,level:p.level,
+          chain_count:p.chain_count,independent_origins:p.independent_origins,
+          min_dev:p.min_dev,date:p.date,price:p.price,side:p.side};
+      });
+      var father=points.some(function(p){return p.pc_role==='father'||p.pc_role==='both';});
+      var son=points.some(function(p){return p.pc_role==='son';});
+      window.__lf6Summary={
+        has:!!top,
+        level:top?top.level:null,
+        star:top?((starMap[top.level]||0)+'/3'):null,
+        min_dev:top?(top.min_dev!=null?top.min_dev:null):null,
+        chain_count:top?top.chain_count:null,
+        father:father,son:son
+      };
+    })();
+    scoreBox.style.display=points.length?'':'none';
+    /* 时序竞态修复：LF6 数据到达后，若共振已先行渲染（window.__lastRes 存在），重放双口径摘要 */
+    if(window.__lastRes)applyLf6Dual(window.__lastRes);
+
+    /* 命中链：方向分组（跌链→买点 在前），组内 dev 升序；全部命中在同一卡片内堆叠显示（多链同卡） */
+    hits.sort(function(a,b){
+      var d=(a.up===true?1:0)-(b.up===true?1:0);
+      return d||((a.dev||999)-(b.dev||999));
+    });
+    pills.style.display='none';
+
+    function calcHit(h){
+      var up=h.up===true;
+      var P0=h.price,T1=h.T1,T2=h.T2;
+      /* A链：tq(起点价) 对 T2+1；C链：th/tl(起点价) 对 T2（严格值）；三对 dev：s=th/tl 取整 */
+      var tqv=isNum(P0)?lf6tq(P0):null;
+      var tqr=isNum(tqv)?Math.round(tqv):null;
+      var sv=isNum(P0)?(up?lf6tl(P0):lf6th(P0)):null;
+      var sr=isNum(sv)?Math.round(sv):null;
+      var angT1=isNum(T1)?lf6ang(T1):null;
+      var angT2=isNum(T2)?lf6ang(T2):null;
+      var angT2m1=isNum(T2)?lf6ang(T2-1):null;
+      var angT2p1=isNum(T2)?lf6ang(T2+1):null;
+      /* A 链角度：与后端 dev_pm1(tq, T2+1) 同口径，即在 T2 / T2+1 / T2+2 三点取最小值。
+         tq 必须用未取整值参与角度计算（后端 ang_int 吃 float，先取整会使角度漂几度）。 */
+      var angTq=isNum(tqv)?lf6ang(tqv):null;
+      var angT2p2=isNum(T2)?lf6ang(T2+2):null;
+      var angS=isNum(sr)?lf6ang(sr):null;
+      var dA0=(isNum(angTq)&&isNum(angT2))?lf6dev(angTq,angT2):null;
+      var dAp1=(isNum(angTq)&&isNum(angT2p1))?lf6dev(angTq,angT2p1):null;
+      var dAp2=(isNum(angTq)&&isNum(angT2p2))?lf6dev(angTq,angT2p2):null;
+      var dA=(isNum(dA0)||isNum(dAp1)||isNum(dAp2))?Math.min.apply(null,[dA0,dAp1,dAp2].filter(isNum)):null;
+      var dAm=(isNum(angTq)&&isNum(angT2m1))?lf6dev(angTq,angT2m1):null;
+      var dCm=(isNum(angS)&&isNum(angT2m1))?lf6dev(angS,angT2m1):null;
+      var dC0=(isNum(angS)&&isNum(angT2))?lf6dev(angS,angT2):null;
+      var dCp=(isNum(angS)&&isNum(angT2p1))?lf6dev(angS,angT2p1):null;
+      /* C链 dev：对 T2±1 取容差（min），与后端 dev_pm1 同口径 */
+      var dC=(isNum(dCm)||isNum(dC0)||isNum(dCp))?Math.min.apply(null,[dCm,dC0,dCp].filter(isNum)):null;
+      var d1s=(isNum(angT1)&&isNum(angS))?lf6dev(angT1,angS):null;
+      // t1≡t2 与后端 dev_pm1(t1,T2) 同口径：T2±1 容差取 min（B链判定 ok2 用 d12）
+      var d12m=(isNum(angT1)&&isNum(angT2m1))?lf6dev(angT1,angT2m1):null;
+      var d120=(isNum(angT1)&&isNum(angT2))?lf6dev(angT1,angT2):null;
+      var d12p=(isNum(angT1)&&isNum(angT2p1))?lf6dev(angT1,angT2p1):null;
+      var d12=(isNum(d12m)||isNum(d120)||isNum(d12p))?Math.min.apply(null,[d12m,d120,d12p].filter(isNum)):null;
+      var d12raw=(isNum(angT1)&&isNum(angT2))?lf6dev(angT1,angT2):null;
+      return {h:h,up:up,P0:P0,T1:T1,T2:T2,tqv:tqv,tqr:tqr,sv:sv,sr:sr,
+        angTq:angTq,angT2:angT2,angT2m1:angT2m1,angT2p1:angT2p1,angT2p2:angT2p2,
+        dA:dA,dA0:dA0,dAp1:dAp1,dAp2:dAp2,dAm:dAm,dCm:dCm,dC0:dC0,dCp:dCp,dC:dC,d1s:d1s,d12:d12,d12raw:d12raw,ds2:dC};
+    }
+    function tl3(h){
+      var posTot=isNum(h.pos)&&h.pos>0?h.pos:null;
+      function px(pv){return (posTot&&isNum(pv))?Math.max(0.02,Math.min(1,1-pv/posTot)):null;}
+      var nodes=[{cls:'start',x:0.02,lab:'起点 '+fmtD(h.date)}];
+      var xa=px(h.v1);if(xa!==null)nodes.push({cls:'anchor',x:xa,lab:'终1'});
+      var xt=px(h.t2pos);if(xt!==null)nodes.push({cls:'win',x:xt,lab:'终2'});
+      nodes.push({cls:'now',x:1,lab:'今'});
+      return timeline(nodes);
+    }
+    /* 子块头：标签 + 窗口/方向/袖珍 + 结构复制（v7.93e pc_*）+ 该链 dev 徽标 */
+    function pcTextOf(h){
+      var r=h.pc_role;if(!r)return '';
+      var d=isNum(h.pc_depth)?h.pc_depth:1;
+      if(r==='father')return '父子层共振·父 L'+d;
+      if(r==='son')return '父子层共振·子 L'+d;
+      if(r==='both')return '父子层共振·中 L'+d;
+      var n=0;hits.forEach(function(x){if(h.pc_group&&x.pc_group===h.pc_group)n++;});
+      return n>=2?(n+'链·无共振'):'单链';
+    }
+    function subHead(c,mainDev){
+      var pc=pcTextOf(c.h);
+      return '<div class="hit-sub"><span class="hs-tag">'+esc(c.h.start_label||c.h.tag||'')+'</span>'+
+        '<span class="hs-meta">w'+txt(c.h.win)+' · '+(c.up?'涨链 · 卖点':'跌链 · 买点')+(c.h.sleeve?' · 袖':'')+(pc?' · '+esc(pc):'')+'</span>'+
+        '<span class="pip '+devState(mainDev)+'"></span><span class="hs-dev">'+devText(mainDev)+'</span></div>';
+    }
+    /* 子链（二级）块。数值优先取配对子链 hit（父子共振即渲染），无子链 hit 时才回落到 nest / nest_inner。 */
+    function innerChainBlock(h){
+      if(!h||(h.pc_role!=='father'&&h.pc_role!=='both'))return '';
+      var n=h.nest||{},ni=h.nest_inner||{};
+      var s=siblingSonOf(h);
+      /* 父子共振（同 pc_group 的 son 已配对）→ 无条件渲染，不再看 nest_inner.state / T1 / dev；
+         无子链 hit 但子链成立（ni.state==='ok'）时用 nest_inner 渲染；两者皆无则不显示。 */
+      if(!s&&ni.state!=='ok')return '';
+      var startTxt,t1,t2,e1d,e1p,dv;
+      if(s){
+        startTxt=esc(fmtD(s.date))+' @ '+f2(s.price);
+        t1=s.T1;t2=s.T2;e1d=s.end1_date;e1p=s.end1_price;dv=s.dev;
+      }else{
+        var ap=Number(ni.anchor_pos);
+        var sd=n.anchor_date,sp=n.anchor_price;
+        if(sd==null){
+          hits.forEach(function(x){if(sd==null&&Number(x.pos)===ap){sd=x.date;sp=x.price;}});
+        }
+        startTxt=(sd==null)?'- @ -':esc(fmtD(sd))+' @ '+f2(sp);
+        t1=ni.T1;t2=ni.T2;e1d=ni.end1_date;e1p=ni.end1_price;dv=ni.dev;
+      }
+      /* 子链若无终1（T1 为 -999xxx 占位，A 命中充当子链），显示值统一取 T2 */
+      var t1Show=(isNum(t1)&&t1>=0&&t1<900000)?t1:t2;
+      return grp('子链',[
+        kv('子链起点',startTxt),
+        kv('T1 / T2',f0(t1Show)+' / '+f0(t2)+' 根'),
+        kv('子链终1',esc(fmtD(e1d))+' @ '+f2(e1p)),
+        kv('共同终2',esc(fmtD(h.end2_date))+' @ '+f2(h.end2_price)),
+        kv('dev',f0(dv))
+      ]);
+    }
+    var calcs=hits.map(calcHit);
+    /* 2026-12-12 用户裁定：A 链与 B 链展示分离。
+       A 卡只在 A 链命中时出现，且只列 A 命中链；纯 A 命中不再出现在 B 卡。 */
+    function isAHit(h){return String((h&&h.hit_src)||'').indexOf('A')>=0||(h&&h.a_only===true);}
+    function isPureA(h){return isAHit(h)&&String((h&&h.hit_src)||'').indexOf('B')<0;}
+    var aCalcs=calcs.filter(function(c){return isAHit(c.h);});
+    var bCalcs=calcs.filter(function(c){return !isPureA(c.h);});
+    function minDev(list,fn){var m=null;list.forEach(function(c){var d=fn(c);if(isNum(d)&&(m===null||d<m))m=d;});return m;}
+    function headBadge(m,n){
+      return '<span class="pip '+devState(m)+'"></span>'+devText(m)+(n>1?' ×'+n:'');
+    }
+
+    /* A链卡（保留角度对账明细）：只有 A 链命中时才出现，且只列 A 命中链 */
+    $('lf6hitA').innerHTML=headBadge(minDev(aCalcs,function(c){return c.dA;}),aCalcs.length);
+    $('lf6bodyA').innerHTML=aCalcs.map(function(c){
+      /* 2026-12-14 用户裁定：A 链本身没有终1（91.38-20.11-22.50 那种三点是 B 链），
+         A 卡不得沿用 B 链前端字段，只披露 起点 → 终2。 */
+      return subHead(c,c.dA)+
+        grp('起点',[
+          kv('日期 @ 价',esc(fmtD(c.h.date))+' @ '+f2(c.P0)),
+          kv('距今',f0(c.h.pos)+' 根'),
+          kv('起点价 → 终点价',f2(c.P0)+' → '+f2(c.h.end2_price))
+        ])+
+        grp('A链刻度',[
+          kv('tq(起点价)',isNum(c.tqv)?f2(c.tqv)+' → '+c.tqr:'-'),
+          kv('T2(时间刻度)',isNum(c.T2)?f0(c.T2)+' 根':' -'),
+          kv('T2±1',isNum(c.T2)?f0(c.T2-1)+' / '+f0(c.T2)+' / '+f0(c.T2+1)+' 根':'-'),
+          kv('ang(tq)',isNum(c.angTq)?c.angTq+'°':'-'),
+          kv('ang(T2 / T2+1 / T2+2)',[c.angT2,c.angT2p1,c.angT2p2].map(function(x){return isNum(x)?x+'°':'-';}).join(' / ')),
+          kv('dev(对 T2 / T2+1 / T2+2)',[c.dA0,c.dAp1,c.dAp2].map(function(x){return isNum(x)?String(x):'-';}).join(' / ')),
+          kv('dev 判定（三点取 min）',(c.dA===null?'-':String(c.dA))+devBadge(c.dA))
+        ])+tl3(c.h);
+    }).join('');
+    /* B链卡（精简：角度/dev 明细省略，dev 见子块头徽标）：纯 A 命中的链不进 B 卡 */
+    $('lf6hitB').innerHTML=headBadge(minDev(bCalcs,function(c){return isNum(c.h.dev)?c.h.dev:null;}),bCalcs.length);
+    $('lf6bodyB').innerHTML=bCalcs.map(function(c){
+      var h=c.h;
+      /* 2026-12-12 用户裁定：A 命中充当子链时无终1（T1 为 -999xxx 占位），
+         B 卡显示的 T1 统一取 T2，保持与 T2 一致。 */
+      var t1Show=(isNum(h.T1)&&h.T1>=0&&h.T1<900000)?h.T1:c.T2;
+      return subHead(c,isNum(h.dev)?h.dev:null)+
+        grp('三点',[
+          kv('起点',esc(fmtD(h.date))+' @ '+f2(c.P0)),
+          kv('终1',esc(fmtD(h.end1_date))+' @ '+f2(h.end1_price)),
+          kv('终2',esc(fmtD(h.end2_date))+' @ '+f2(h.end2_price))
+        ])+
+        grp('LF6 数字',[
+          kv('T1 起点→终1',f0(t1Show)),
+          kv('T2 起点→终2',f0(c.T2)),
+          kv('终1 距最近笔端点',(isNum(h.seg_dist)?h.seg_dist+' 根':'-')+(h.seg_ok===true?'（同一 bar）':(h.seg_ok===false?'（非同一 bar）':'')))
+        ])+
+        (h.nest?grp('区间套',[
+          kv('区间套起点',esc(fmtD(h.nest.anchor_date))+' @ '+f2(h.nest.anchor_price)+' · 距终2 '+f0(h.nest.Ti)+' 根'),
+          kv('周期 To→Ti',f0(h.nest.To)+' → '+f0(h.nest.Ti)),
+          kv('dev',f0(h.nest.dev)+(isNum(h.nest.amp_ratio)?' · 幅度比 '+f2(h.nest.amp_ratio):''))
+        ]):'')+
+        innerChainBlock(h)+
+        (h.cchain?grp('C链（价格刻度 · 对 T2）',[
+          kv('起点价刻度',f2(h.cchain.T_scale)+' · '+(c.up?'Tl':'Th')),
+          kv('T2 起点→终2',f0(h.cchain.T2)),
+          kv('dev',f0(h.cchain.dev))
+        ]):'')+tl3(h);
+    }).join('');
+    /* C链卡（精简：角度/dev 明细省略，dev 见子块头徽标） */
+    $('lf6hitC').innerHTML=headBadge(minDev(calcs,function(c){return c.dC;}),calcs.length);
+    $('lf6bodyC').innerHTML=calcs.map(function(c){
+      var h=c.h;
+      return subHead(c,c.dC)+
+        grp('起点',[
+          kv('日期 @ 价',esc(fmtD(h.date))+' @ '+f2(c.P0)),
+          kv('方向口径',c.up?'涨链 → tl':'跌链 → th'),
+          kv('起点价 → 终1 价',f2(c.P0)+' → '+f2(h.end1_price)),
+          kv('起点价 → 终点价',f2(c.P0)+' → '+f2(h.end2_price))
+        ])+
+        grp('C链刻度（'+(c.up?'tl':'th')+'）',[
+          kv((c.up?'tl':'th')+'(起点价)',isNum(c.sv)?f2(c.sv)+' → '+c.sr:'-'),
+          kv('T2(时间刻度)',isNum(c.T2)?f0(c.T2)+' 根':' -'),
+          kv('T2±1',isNum(c.T2)?f0(c.T2-1)+' / '+f0(c.T2)+' / '+f0(c.T2+1)+' 根':'-'),
+          kv('dev(对 T2-1 / T2 / T2+1)',[c.dCm,c.dC0,c.dCp].map(function(x){return isNum(x)?String(x):'-';}).join(' / ')),
+          kv('dev 判定（取 min·T2±1）',(c.dC===null?'-':String(c.dC))+devBadge(c.dC))
+        ])+tl3(h);
+    }).join('');
+    /* A / B 卡按各自命中集合决定显隐：无 A 命中则 A 卡整块不出现 */
+    var _cardA=document.querySelector('#lf6Grid .chain.A');
+    var _cardB=document.querySelector('#lf6Grid .chain.B');
+    if(_cardA)_cardA.style.display=aCalcs.length?'':'none';
+    if(_cardB)_cardB.style.display=bCalcs.length?'':'none';
+    grid.style.display='';
+    /* 三对 dev + 环内 max dev + 共振形态档（§4A，展示层定级）：每条命中一行。
+       五档权重梯度：顶档·跨周期闭合(A链终点=B∩C起点,±2根/0.4%认亲,需60m核验) > ① B∩C双命中
+       > ④ 预告态(仅t1≡s) > ②/③ 单链 > 无命中；环内 max dev 作同档内细分（压线≈5 与硬闭合1~2 区分）。
+       权重数值比例待用户拍板，当前只显示形态档徽标、不加数值权分（算法并入属演示后 D 序列裁定）。 */
+    pair.innerHTML=calcs.map(function(c){
+      var pureA=isPureA(c.h);
+      var aHit=isAHit(c.h);
+      var ok1=isNum(c.d1s)&&c.d1s<=5,ok2=isNum(c.d12)&&c.d12<=5,ok3=isNum(c.ds2)&&c.ds2<=5;
+      var aOk=isNum(c.dA)&&c.dA<=5;
+      var nums,maxd,form,formDim=false;
+      if(pureA){
+        /* A 链命中行（2026-12-12 用户裁定）：无终1，B/C 三对 dev 无意义，按 A 刻度判档 */
+        nums=[c.dA].filter(isNum);
+        maxd=nums.length?nums[0]:null;
+        form=aOk?'④ A链命中 · 单链':'A链未命中 · 仅展示';
+        formDim=!aOk;
+      }else{
+        nums=[c.d1s,c.d12,c.ds2].filter(isNum);
+        maxd=nums.length?Math.max.apply(null,nums):null;
+        if(ok2&&ok3){form=(ok1?'① B∩C 双命中 · 三量闭合':'① B∩C 双命中');}
+        else if(ok1&&!ok2&&!ok3){form='④ 预告态特征（t1≡s）';}
+        else if(ok2&&!ok3){form='③ 单纯 B链';}
+        else if(ok3&&!ok2){form='② 单纯 C链';}
+        else{form='部分闭合';formDim=true;}
+        if(aHit)form+=' · A链命中';
+      }
+      var cells='';
+      if(pureA){
+        cells+='<span class="pi"><span class="pl">tq≡T2+1（min·T2~T2+2）</span>'+(c.dA===null?'-':c.dA)+devBadge(c.dA)+'</span>';
+      }else{
+        cells+='<span class="pi"><span class="pl">t1≡s</span>'+(c.d1s===null?'-':c.d1s)+devBadge(c.d1s)+'</span>';
+        cells+='<span class="pi"><span class="pl">t1≡t2（min·T2±1）</span>'+(c.d12===null?'-':c.d12)+devBadge(c.d12)+'</span>';
+        cells+='<span class="pi"><span class="pl">s≡t2</span>'+(c.ds2===null?'-':c.ds2)+devBadge(c.ds2)+'</span>';
+      }
+      cells+='<span class="pi"><span class="pl">环内 max dev</span><b>'+(maxd===null?'-':maxd)+'</b></span>';
+      return '<span class="pr-line">'+
+        '<span class="pr-tag">'+esc(c.h.start_label||c.h.tag||'')+'</span>'+cells+
+        '<span class="form-badge'+(formDim?' dim':'')+'">'+esc(form)+'</span></span>';
+    }).join('');
+    pair.style.display='';
+  }
+
+  /* ---------- 请求 ---------- */
+  var FETCH_TIMEOUT_MS=25000;
+  function fetchJSON(url){
+    var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+    var timer=ctrl?setTimeout(function(){ctrl.abort();},FETCH_TIMEOUT_MS):null;
+    function clear(){if(timer){clearTimeout(timer);timer=null;}}
+    return fetch(url,{headers:{'Accept':'application/json'},cache:'no-store',signal:ctrl?ctrl.signal:undefined}).then(function(r){
+      clear();
+      if(!r.ok){
+        return r.json().catch(function(){return null;}).then(function(body){
+          var msg='HTTP '+r.status;
+          if(body){
+            if(typeof body.detail==='string'){msg=body.detail;}
+            else if(body.detail&&body.detail.message){msg=body.detail.message;}
+            else if(body.message){msg=body.message;}
+          }
+          var e=new Error(msg);e.status=r.status;throw e;
+        });
+      }
+      return r.json();
+    }).catch(function(e){
+      clear();
+      if(e&&(e.name==='AbortError'||e.code===20)){
+        var t=new Error('请求超时（'+Math.round(FETCH_TIMEOUT_MS/1000)+' 秒未响应）');
+        t.status='超时';
+        throw t;
+      }
+      throw e;
+    });
+  }
+
+  var qUrl='/api/quote?symbol='+encodeURIComponent(code)+'&source=auto&years=21&frames=1d';
+  var rUrl='/api/resonance?symbol='+encodeURIComponent(code)+'&profile=swing&source=auto&years=21';
+
+  /* 6 秒未回则提示较慢，避免"加载中"看起来像卡死 */
+  var slowTimer=setTimeout(function(){
+    var s=document.getElementById('subLine');
+    if(s&&s.textContent.indexOf('加载中')!==-1){
+      s.textContent='查询较慢，仍在等待行情源（通常 6-10 秒）…';
+    }
+  },6000);
+
+  /* 结构三链只依赖日线：先渲染，不等级别共振（共振独立补齐，不阻塞主区） */
+  fetchJSON(qUrl).then(function(bundle){
+    clearTimeout(slowTimer);
+    renderHead(bundle);
+    renderChains(bundle);
+  }).catch(function(err){
+    clearTimeout(slowTimer);
+    renderError(err);
+  });
+  fetchJSON(rUrl).then(function(res){
+    renderResoBadge(res);
+    renderResonance(res);
+  }).catch(function(err){
+    var wrapped={__error:err};
+    renderResoBadge(wrapped);
+    renderResonance(wrapped);
+  });
+
+  /* 选股任务独立拉取（与行情解耦，行情失败不影响 LF6 明细） */
+  if(tid){
+    fetchJSON('/api/screen/tasks/'+encodeURIComponent(tid))
+      .then(renderLf6)
+      .catch(function(e){renderLf6({__error:e});});
+  }else{
+    renderLf6(null);
+    fetch('/api/screen/ranking-pool/latest')
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(d){applyVer(d&&d.engine_version);})
+      .catch(function(){});
+  }
+
+  /* ---------- 头部 ---------- */
+  function renderHead(bundle){
+    var sym=(bundle&&bundle.symbol)||code;
+    document.title='数字选股 · '+sym+' · 六方周期选股终端';
+    $('codePill').textContent=sym;
+    var a=bundle&&bundle.frames?bundle.frames['1d']:null;
+    var bars=a&&a.bars?a.bars:[];
+    var last=bars[bars.length-1],prev=bars[bars.length-2];
+    $('qPrice').textContent=last?f2(last.close):'-';
+    var qPct=$('qPct');
+    if(last&&prev&&isNum(prev.close)&&prev.close!==0&&isNum(last.close)){
+      var p=(last.close-prev.close)/prev.close*100;
+      qPct.textContent=(p>=0?'+':'')+p.toFixed(2)+'%';
+      qPct.className='pct '+(p>=0?'up':'dn');
+    }else{
+      qPct.textContent='-';qPct.className='pct';
+    }
+    var hint=noCode?('未指定代码 · 展示默认 '+DEFAULT_CODE+' · '):'';
+    var sub=hint+'数据源 '+txt(bundle&&bundle.source);
+    if(a&&a.meta){sub+=' · 截至 '+txt(a.meta.as_of)+' · '+txt(a.meta.definition_mode);}
+    $('subLine').textContent=sub;
+    $('viewBtn').onclick=function(){showToast('打开 <b>'+esc(sym)+'</b> AI 分析工作台');};
+  }
+
+  /* 级别共振徽标（/api/resonance 独立到达后更新，不阻塞结构三链） */
+  function renderResoBadge(res){
+    if(!res||res.__error){$('resoN').textContent='未评估';return;}
+    var levels=res.levels||{};
+    if(levels.trend!==undefined||levels.segment!==undefined||levels.stroke!==undefined){
+      $('resoN').textContent=computeBspCard(res).score+'/3';
+    }else{
+      var al=res.alignment||{};
+      var s=al.score,mx=isNum(al.max_score)?al.max_score:null;
+      $('resoN').textContent=isNum(s)?(isNum(mx)?(s+'/'+mx):String(s)):'未评估';
+    }
+  }
+
+  /* ---------- 三链参数卡（bundle.frames["1d"]） ---------- */
+  function renderChains(bundle){
+    var a=bundle&&bundle.frames?bundle.frames['1d']:null;
+    if(!a){
+      var why=bundle&&bundle.failures?bundle.failures['1d']:null;
+      renderError(new Error('日线级别数据不可用'+(why?('：'+why):'')));
+      return;
+    }
+    var L=a.layers||{},bars=a.bars||[],N=bars.length;
+    var strokes=L.strokes||[],segs=L.segments||[],fractals=L.fractals||[];
+    var centers=L.centers||[],divs=L.divergences||[];
+    var state=a.state||{},quality=a.quality||{};
+    var signals=state.candidate_signals||[];
+    var chan=state.chan||null;
+
+    /* 链 A · 结构分层（chan.py 结构产物：合并K线分型 / 笔 / 线段） */
+    $('hitA').innerHTML='<span class="pip"></span>'+esc(QUALITY[quality.status]||txt(quality.status));
+    var chanCounts=chan&&chan.counts?chan.counts:null;
+    var chanBi=chan&&chan.latest_bi?chan.latest_bi:null;
+    var lastStroke=strokes[strokes.length-1];
+    var lb=chanBi||lastStroke;
+    var aHtml=grp('层级计数', chanCounts?[
+        kv('分型',f0(chanCounts.fractal)),
+        kv('笔',f0(chanCounts.bi)),
+        kv('线段',f0(chanCounts.seg))
+      ]:[
+        kv('分型',f0(fractals.length)),
+        kv('笔',f0(strokes.length)),
+        kv('线段',f0(segs.length))
+      ])+
+      grp('最新一笔',lb?[
+        kv('方向',txt(DIR[lb.direction]||lb.direction)),
+        kv('起点价 → 终点价',f2(lb.start_price)+' → '+f2(lb.end_price)),
+        kv('确认日',txt(lb.confirmed_at))
+      ]:[kv('状态','-')])+
+      grp('数据质量',[
+        kv('K 线数',f0(quality.row_count)),
+        kv('量能覆盖',pct1(quality.volume_coverage)),
+        kv('截至',txt(a.meta?a.meta.as_of:null))
+      ]);
+    var aNodes=[];
+    if(N){aNodes.push({cls:'start',x:0.02,lab:'起点 '+String(bars[0].date).slice(0,10)});}
+    if(lb&&N>1&&isNum(lb.start_index)){
+      aNodes.push({cls:'win',x:Math.max(0,Math.min(1,lb.start_index/(N-1))),lab:'笔起'});
+    }
+    if(N){aNodes.push({cls:'now',x:1,lab:'今'});}
+    if(aNodes.length){aHtml+=timeline(aNodes);}
+    $('bodyA').innerHTML=aHtml;
+
+    /* 链 B · 中枢结构（chan.py 三级中枢，合并取最晚一个） */
+    var lastC=centers[centers.length-1];
+    var latestCenter=null;
+    if(chan&&chan.centers&&chan.centers.length){
+      /* 线段级优先：先取线段级 confirmed_index 最晚；空则笔级；两者都空兜底走势级 */
+      var _pri=['seg','bi','segseg'];
+      for(var _i=0;_i<_pri.length&&!latestCenter;_i++){
+        var _grp=chan.centers.filter(function(x){return x.level===_pri[_i];});
+        if(_grp.length){
+          latestCenter=_grp.reduce(function(best,x){
+            return (!best||x.confirmed_index>best.confirmed_index)?x:best;
+          },null);
+        }
+      }
+    }
+    var bC=latestCenter||null;
+    var cLevelName=bC?({bi:'笔中枢',seg:'线段中枢',segseg:'走势中枢'}[bC.level]||bC.level):null;
+    var cTitle=bC?(({bi:'笔级',seg:'线段级',segseg:'走势级'}[bC.level]||'')+'最新中枢'):'最新中枢';
+    var cTotal=(bC&&chan&&chan.center_counts)?(f0(chan.center_counts[bC.level])+' · '+cLevelName):null;
+    $('hitB').innerHTML='<span class="pip"></span>'+(bC?cTotal:(centers.length?('中枢 '+centers.length):'无中枢'));
+    var bHtml=grp(cTitle,bC?[
+        kv('中枢 ID',txt(bC.id)),
+        kv('类型',txt(cLevelName)),
+        kv('状态',bC.is_sure?('终结于 '+txt(bC.confirmed_at)):'延伸中'),
+        kv('确认日',txt(bC.confirmed_at))
+      ]:(lastC?[
+        kv('中枢 ID',txt(lastC.id)),
+        kv('类型',txt(UNIT[lastC.unit_type]||lastC.unit_type)),
+        kv('确认日',txt(lastC.confirmed_at))
+      ]:[kv('状态','-')]))+
+      grp('中枢区间',[
+        kv('zg 上沿',f2(bC?bC.zg:(lastC?lastC.zg:null))),
+        kv('zd 下沿',f2(bC?bC.zd:(lastC?lastC.zd:null))),
+        kv('gg 最高',f2(bC?bC.gg:(lastC?lastC.gg:null))),
+        kv('dd 最低',f2(bC?bC.dd:(lastC?lastC.dd:null)))
+      ])+
+      grp('汇总',[
+        kv('中枢总数', bC?cTotal:f0(centers.length)),
+        kv('最新中枢', txt(bC?bC.id:state.current_center_id)),
+        kv('结构状态',txt(STRUCT[state.structure]||state.structure))
+      ]);
+    var bNodes=[];
+    var bRef=bC||lastC;
+    if(bRef&&N>1&&isNum(bRef.raw_start)){
+      bNodes.push({cls:'start',x:Math.max(0,Math.min(1,bRef.raw_start/(N-1))),lab:'中枢始'});
+    }
+    if(bRef&&N>1&&isNum(bRef.raw_end)){
+      bNodes.push({cls:'anchor',x:Math.max(0,Math.min(1,bRef.raw_end/(N-1))),lab:'中枢末'});
+    }
+    if(N){bNodes.push({cls:'now',x:1,lab:'今'});}
+    if(bNodes.length){bHtml+=timeline(bNodes);}
+    $('bodyB').innerHTML=bHtml;
+
+    /* 链 C · 背驰信号（chan.py 买卖点当背驰点；数字层原背驰并列保留） */
+    var chanDivs=(chan&&chan.divergence_points)?chan.divergence_points:[];
+    var _isRealDiv=function(p){var t=String(p.type==null?'':p.type);return t==='1'||t==='1p'||t==='2'||t==='2s';};
+    var realDivs=chanDivs.filter(_isRealDiv);            /* 真背驰：1/1p/2/2s */
+    var typDivs=chanDivs.filter(function(p){var t=String(p.type==null?'':p.type);return t==='3a'||t==='3b';}); /* 三类点，不入背驰栏 */
+    $('hitC').innerHTML='<span class="pip"></span>'+(signals.length?'有候选':'无候选');
+    function renderC(kind){
+      var cHtml,refDate=null;
+      if(realDivs.length||typDivs.length){
+        var wantBuy=(kind==='bullish');
+        var list=realDivs.filter(function(p){return (p.is_buy===true)===wantBuy;});
+        var d=list[list.length-1];
+        var latestAll=realDivs[realDivs.length-1];
+        var lvlTxt=function(p){return p.level==='segseg'?'走势':(p.level==='seg'?'线段':'笔');};
+        var tierTxt=function(p){return p.tier?({'strict':'严格','weak':'类'}[p.tier]||p.tier):'-';};
+        /* 2026-12-18 用户裁定：类型/性质照抄引擎，不在前端猜；一类按后端 nature 出趋势/盘整 */
+        var typeTxt=function(p){
+          var t=String(p&&p.type!=null?p.type:'');
+          var nat=String((p&&p.nature)||'');
+          if(t==='1'||t==='1p')return nat?('一类（'+nat+'）'):'一类';
+          if(t==='2')return '二类';
+          if(t==='2s')return '二类（盘整）';
+          if(t==='3a')return '三类（突破）';
+          if(t==='3b')return '三类（回抽）';
+          return nat||('类型 '+t);
+        };
+        var typ=typDivs.length?typDivs[typDivs.length-1]:null;
+        cHtml=grp(kind==='bearish'?'最近顶背驰':'最近底背驰',d?[
+            kv('方向',d.is_buy?'买入':'卖出'),
+            kv('类型',typeTxt(d)),
+            kv('级别',lvlTxt(d)),
+            kv('档位',tierTxt(d)),
+            kv('确认日',txt(d.date)),
+            kv('价格',f2(d.price))
+          ]:[kv('状态','无记录')])+
+          grp('最近背驰',latestAll?[
+            kv('方向',latestAll.is_buy?'底背驰 · 买入':'顶背驰 · 卖出'),
+            kv('类型',typeTxt(latestAll)),
+            kv('级别',lvlTxt(latestAll)),
+            kv('确认日',txt(latestAll.date))
+          ]:[kv('状态','无记录')])+
+          grp('三类买卖点',typ?[
+            kv('类型',typeTxt(typ)),
+            kv('级别',lvlTxt(typ)),
+            kv('档位',tierTxt(typ)),
+            kv('确认日',txt(typ.date)),
+            kv('条数',f0(typDivs.length))
+          ]:[kv('状态','无')])+
+          grp('汇总',[
+            kv('数字层背驰',f0(divs.length)),
+            kv('候选信号',f0(signals.length)+(signals.length?(' · '+esc(signals[signals.length-1].label)):'')),
+            kv('结构状态',txt(STRUCT[state.structure]||state.structure))
+          ]);
+        refDate=d?d.date:(typ?typ.date:null);
+      } else {
+        var list2=divs.filter(function(x){return x&&x.direction===kind;});
+        var d2=list2[list2.length-1];
+        cHtml=grp(kind==='bearish'?'最近顶背驰':'最近底背驰',d2?[
+            kv('判定',txt(DECISION[d2.decision]||d2.decision)),
+            kv('层级',txt(UNIT[d2.unit_type]||d2.unit_type)),
+            kv('确认日',txt(d2.confirmed_at)),
+            kv('新极值',d2.new_extreme?'是':'否')
+          ]:[kv('状态','无记录')])+
+          grp('汇总',[
+            kv('背驰总数',f0(divs.length)),
+            kv('候选信号',f0(signals.length)+(signals.length?(' · '+esc(signals[signals.length-1].label)):'')),
+            kv('结构状态',txt(STRUCT[state.structure]||state.structure))
+          ]);
+        refDate=d2?d2.confirmed_at:null;
+      }
+      var cNodes=[];
+      var di=refDate?idxOfDate(bars,refDate):null;
+      if(di!==null&&N>1){
+        cNodes.push({cls:'anchor',x:Math.max(0,Math.min(1,di/(N-1))),lab:(kind==='bearish'?'顶背':'底背')});
+      }
+      if(N){cNodes.push({cls:'now',x:1,lab:'今'});}
+      if(cNodes.length){cHtml+=timeline(cNodes);}
+      $('cBody').innerHTML=cHtml;
+    }
+
+    /* chan.py 买卖点明细（state.bsp_points；当前按 2026-12-03 裁定整体屏蔽） */
+    function renderBsp(st,barArr){
+      var box=$('bspList');
+      if(!box){return;}
+      /* 2026-12-03 用户裁定：chan.py 买卖点表格直接屏蔽（不做 UI 改造）。
+         原渲染逻辑见 git 历史；恢复时还原本函数即可。 */
+      box.innerHTML='';
+      box.style.display='none';
+    }
+    var seg=$('cSeg');
+    seg.querySelectorAll('button').forEach(function(b){
+      b.addEventListener('click',function(){
+        seg.querySelectorAll('button').forEach(function(x){x.classList.remove('on');x.setAttribute('aria-selected','false');});
+        b.classList.add('on');b.setAttribute('aria-selected','true');
+        renderC(b.dataset.k);
+      });
+    });
+    renderC('bearish');
+    renderBsp(state,bars);
+    window.__renderBsp=function(){renderBsp(state,bars);}; /* 供任务窗口到达后重绘明细表 */
+    /* chan.py 原生区间套：随结构层响应到达，缓存后重放区间套卡（不依赖选股任务是否加载成功） */
+    window.__lastChanSuites=(chan&&chan.suites)||[];
+    window.__lastChanReady=!!chan;   /* chan 已到达：无套也由区间套卡出空态，不回退圆环 */
+    /* bars_len 同源缓存：结构层先到也要能让区间套窗口判定生效，随后重放一次 */
+    window.__lastBarsLen=bars.length;
+    if(window.__lastChanReady){
+      renderNestCard(window.__lastNestArgs?window.__lastNestArgs.points:null,
+                     window.__lastNestArgs?window.__lastNestArgs.hits:null);
+    } else if(window.__nestCardOn&&window.__lastNestArgs){
+      renderNestCard(window.__lastNestArgs.points,window.__lastNestArgs.hits);
+    }
+  }
+
+  /* ---------- 双口径并列：LF6 摘要条 + 一致性说明（共享，消除 renderLf6 与 renderResonance 时序竞态） ---------- */
+  function applyLf6Dual(res){
+    var al=res&&!res.__error?(res.alignment||{}):{};
+    var dn=$('dualNote');
+    var lf6s=window.__lf6Side;
+    var res4=al.side; /* bullish=buy方向，bearish=sell方向 */
+    var lf6Dir=lf6s==='buy'?'bullish':(lf6s==='sell'?'bearish':null);
+    var conflict4=al.verdict==='conflict';
+    if(dn){
+      var show=(lf6Dir&&res4&&lf6Dir!==res4)||(lf6Dir&&conflict4);
+      dn.style.display=show?'':'none';
+    }
+    var ls=$('lf6Summary');
+    var lf6=window.__lf6Summary;
+    if(ls){
+      if(lf6&&lf6.has){
+        var lf6Meta='<b>★'+esc(String(lf6.star))+'</b>';
+        if(lf6.level)lf6Meta+=' · <span class="lv-badge '+(LEVEL_CLS[lf6.level]||'lv-single')+'">'+esc(lf6.level)+'</span>';
+        if(lf6.chain_count!=null)lf6Meta+=' · C 链数 '+esc(String(lf6.chain_count));
+        if(lf6.min_dev!=null)lf6Meta+=' · min_dev '+esc(String(lf6.min_dev));
+        if(lf6.father||lf6.son)lf6Meta+=' · '+(lf6.father?'父':'')+(lf6.father&&lf6.son?'/':'')+(lf6.son?'子':'')+'层';
+        $('lf6SummaryMeta').innerHTML=lf6Meta;
+        ls.style.display='';
+      }else{
+        ls.style.display='none';
+      }
+    }
+  }
+
+  /* ---------- 级别共振（/api/resonance） ---------- */
+  function renderResonance(res){
+    var ring=$('resRing'),rv=$('resRv'),vName=$('vName'),vDesc=$('vDesc'),cs=$('csBox'),box=$('checksBox');
+    var bolt='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
+    if(!res||res.__error){
+      var msg=res&&res.__error?res.__error.message:'';
+      /* 区间套条已接管圆环时（__nestCardOn），不再回写环心与标题，只更新右侧判定 */
+      if(!window.__nestCardOn){
+        ring.style.setProperty('--p','0');rv.textContent='未评估';
+        vName.innerHTML=bolt+' 未评估';
+        vDesc.textContent=msg||'共振评估不可用';
+      }
+      cs.innerHTML='';
+      box.innerHTML=checkRow(false,'共振评估不可用',esc(msg||''));
+      $('cvTitle').textContent='级别收敛示意（不可用）';
+      $('cvG').innerHTML='';
+      return;
+    }
+    var al=res.alignment||{};
+    window.__lastRes=res; /* 供 renderLf6 完成后重放双口径摘要（时序竞态修复） */
+    /* 结构层 bars 到位：更新区间套窗口口径所需长度，并重放一次（任务结果可能更早到）；
+       res.bars 为空时不得覆盖行情侧已缓存的长度，否则区间套卡会退化成「待行情就绪」 */
+    var rbLen=(res.bars||[]).length;
+    if(rbLen>0&&window.__lastBarsLen!==rbLen){
+      window.__lastBarsLen=rbLen;
+      if(window.__nestCardOn&&window.__lastNestArgs){
+        renderNestCard(window.__lastNestArgs.points,window.__lastNestArgs.hits);
+      }
+    }
+    var levels=res.levels||{};
+    /* 双口径并列：LF6 数字层摘要条 + 一致性说明（数据来自三链明细，零新增请求）。
+       经 applyLf6Dual 抽取，供 renderResonance 与 renderLf6 双向调用，消除异步时序竞态。 */
+    applyLf6Dual(res);
+    /* 新三级卡（走势/线段/笔）：trend/segment/stroke 存在即启用；缺失（如 CHAN_BSP_ENABLED=0）
+       按数据缺失回退旧四行卡，不额外加环境变量或版本开关。 */
+    if(levels.trend!==undefined||levels.segment!==undefined||levels.stroke!==undefined){
+      renderBspCard(res,levels);
+    }else{
+      renderLegacyResonance(res,al,levels);
+    }
+
+    /* 收敛示意 */
+    var trade=levels.trade;
+    var asOf=trade?trade.as_of:(res.meta?undefined:null);
+    $('cvTitle').textContent='级别收敛示意（截至 '+txt(asOf)+'）';
+    var present=ROLES.filter(function(r){return levels[r[0]];});
+    var n=present.length,g='';
+    g+='<line x1="760" y1="20" x2="760" y2="200" stroke="#FBBF24" stroke-width="1.4" stroke-dasharray="4 4" opacity=".6"/>';
+    present.forEach(function(r,i){
+      var lv=levels[r[0]];
+      var y=n===1?120:Math.round(30+i*(160/(n-1)));
+      var x=60+i*30;
+      g+='<path class="cv-line" d="M'+x+','+y+' C '+(x+160)+','+y+' 700,120 760,120" stroke="url(#gA)"/>';
+      g+='<circle class="cv-node" cx="'+x+'" cy="'+y+'" r="5" fill="#38BDF8"/>';
+      g+='<text class="cv-name" x="'+x+'" y="'+(y-12)+'" text-anchor="middle" fill="#38BDF8">'+r[1]+' '+esc(lv.timeframe)+'</text>';
+      g+='<text class="cv-label" x="'+x+'" y="'+(y+22)+'" text-anchor="middle">'+f2(lv.close)+'</text>';
+    });
+    g+='<circle cx="760" cy="120" r="12" fill="#FBBF24" opacity=".18" style="animation:pulse 2s infinite"/>';
+    g+='<circle cx="760" cy="120" r="6" fill="#FBBF24" stroke="#2a1f00" stroke-width="1.5"/>';
+    g+='<text class="cv-label" x="760" y="104" text-anchor="middle" fill="#FBBF24" font-weight="700">共振点</text>';
+    g+='<text class="cv-label" x="760" y="138" text-anchor="middle">'+txt(asOf)+' · '+f2(trade?trade.close:null)+'</text>';
+    $('cvG').innerHTML=g;
+  }
+
+  /* ---------- 新三级买卖点卡（1w 走势 / 1d 线段 / 5m 笔，3 分制） ---------- */
+  var LEVEL_ROWS=[['trend','1w'],['segment','1d'],['stroke','5m']];
+  var TYPE_TXT={'1':'一买','1p':'类一买','2':'二买','2s':'类二买','3a':'三买','3b':'三买'};
+  var TYPE_TXT_SELL={'1':'一卖','1p':'类一卖','2':'二卖','2s':'类二卖','3a':'三卖','3b':'三卖'};
+  function typeText(r){
+    var m=(r.side==='buy')?TYPE_TXT:TYPE_TXT_SELL;
+    return m[r.type]||String(r.type||'-');
+  }
+  function cardWindow(){return isNum(window.__taskWindow)?window.__taskWindow:30;}
+  function normLevelRow(lv,label){
+    if(!lv||!lv.has_point){return {label:label,has:false,side:null,type:null,mapped:false,bars_ago:null,conflict:false};}
+    return {label:label,has:true,side:lv.side,type:lv.type,mapped:!!lv.mapped,
+      bars_ago:(isNum(lv.bars_ago)?lv.bars_ago:null),conflict:false};
+  }
+  /* 3 分制：每行命中映射档(1/2/2s)=1 分，满 3；级别只定展示顺序，不加权、不参与判级；
+     反向冲突（多空并存）降档为 conflict。1p/3a/3b 只作标记、不计分。 */
+  function computeBspCard(res){
+    var levels=(res&&!res.__error&&res.levels)?res.levels:{};
+    var rows=LEVEL_ROWS.map(function(kv){return normLevelRow(levels[kv[0]],kv[1]);});
+    var side=null;
+    for(var i=0;i<rows.length;i++){var r=rows[i];if(r.has&&r.side){side=(r.side==='buy'?'bullish':'bearish');break;}}
+    var score=0,conflict=false,N=null;
+    rows.forEach(function(r){
+      if(r.has&&r.side&&side){var rs=(r.side==='buy'?'bullish':'bearish');if(rs!==side){r.conflict=true;conflict=true;}}
+      if(r.mapped)score+=1;
+      if(r.has&&isNum(r.bars_ago)){if(N===null||r.bars_ago<N)N=r.bars_ago;}
+    });
+    var verdict;
+    if(conflict)verdict='conflict';
+    else if(score>=3)verdict='resonance';
+    else if(score===2)verdict='partial';
+    else if(score===1)verdict='weak';
+    else verdict=rows.some(function(r){return r.has;})?'weak':'no_trade_signal';
+    return {rows:rows,score:score,max:BSP_CARD_MAX,side:side,conflict:conflict,verdict:verdict,N:N};
+  }
+  function renderBspCard(res,levels){
+    var ring=$('resRing'),rv=$('resRv'),vName=$('vName'),vDesc=$('vDesc'),cs=$('csBox'),box=$('checksBox');
+    var bolt='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
+    var card=computeBspCard(res);
+    var W=cardWindow();
+    var tag=$('cardTag');
+    if(tag){tag.textContent='三级BSP · 窗口 '+W;}
+    var p=Math.max(0,Math.min(100,card.score/BSP_CARD_MAX*100));
+    /* 区间套条已接管圆环时（__nestCardOn），环心与标题归数字层，本函数只写右侧判定与卡头 */
+    if(!window.__nestCardOn){
+      ring.style.setProperty('--p',p.toFixed(0));
+      rv.textContent=card.score+'/3';
+      var sideTxt=card.side==='bullish'?' · 多':(card.side==='bearish'?' · 空':'');
+      vName.innerHTML=bolt+' '+esc(VERDICT[card.verdict]||card.verdict||'-')+sideTxt;
+      vDesc.textContent=card.rows.map(function(r){return r.label+' '+(r.has?typeText(r):'无');}).join(' · ');
+    }
+    /* 三行行区（只替换行区；走势→线段→笔 为展示顺序） */
+    cs.innerHTML=card.rows.map(function(r){
+      if(!r.has){return '<div class="cs"><div class="cl">'+r.label+'</div><div class="cs2">无</div></div>';}
+      var sub=(r.side==='buy'?'买':'卖')+' · '+typeText(r)+(r.bars_ago!=null?(' · '+r.bars_ago+'根前'):'');
+      if(r.conflict){sub='⚠ 打架 · '+sub;}
+      var on=(!r.conflict&&r.side&&card.side&&(r.side==='buy'?'bullish':'bearish')===card.side)?' on':'';
+      var warn=r.conflict?' warn':'';
+      return '<div class="cs'+on+warn+'"><div class="cl">'+r.label+'</div><div class="cs2">'+esc(sub)+'</div></div>';
+    }).join('');
+    var foot=$('csFoot');
+    if(foot){foot.textContent=(card.N!=null)?('最近买卖点 '+card.N+' 根前'):'无最近买卖点';}
+    /* 判定明细：按三行逐条 + 空白占位行（对齐左卡高度，flex:1 填满剩余） */
+    var rowsHtml=card.rows.map(function(r){
+      if(!r.has){return checkRow(false,r.label+' 无买卖点','','neutral','none');}
+      var info=(r.side==='buy'?'买':'卖')+' · '+typeText(r)+(r.bars_ago!=null?(' · '+r.bars_ago+'根前'):'');
+      return checkRow(!r.conflict,r.label+' '+info,'',r.conflict?'warn':'ok',r.side==='buy'?'buy':(r.side==='sell'?'sell':'none'));
+    }).join('');
+    box.innerHTML=rowsHtml+'<div class="check-row ph"></div>'.repeat(4);
+  }
+  function renderLegacyResonance(res,al,levels){
+    var ring=$('resRing'),rv=$('resRv'),vName=$('vName'),vDesc=$('vDesc'),cs=$('csBox'),box=$('checksBox');
+    var bolt='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
+    var tag=$('cardTag');if(tag){tag.textContent='4级联立 · 级别纪律·结构维度';}
+    var foot=$('csFoot');if(foot){foot.textContent='';}
+    var s=al.score,mx=isNum(al.max_score)?al.max_score:null;
+    var p=isNum(s)?(mx?Math.max(0,Math.min(100,s/mx*100)):Math.max(0,Math.min(100,s))):0;
+    /* 区间套条已接管圆环时（__nestCardOn），环心与标题归数字层 */
+    if(!window.__nestCardOn){
+      ring.style.setProperty('--p',p.toFixed(0));
+      rv.textContent=isNum(s)?(mx?(s+'/'+mx):String(s)):'-';
+      var side=al.side==='bullish'?' · 多':(al.side==='bearish'?' · 空':'');
+      vName.innerHTML=bolt+' '+esc(VERDICT[al.verdict]||al.verdict||'-')+side;
+      vDesc.textContent=(al.reasons&&al.reasons.length)?al.reasons.join('；'):'-';
+    }
+    var checks=al.checks||null,checkMap={};
+    if(checks){checks.forEach(function(c){if(c&&c.role){checkMap[c.role]=c;}});}
+    cs.innerHTML=ROLES.map(function(r){
+      var lv=levels[r[0]];
+      if(!lv){return '<div class="cs"><div class="cl">'+r[1]+'</div><div class="cs2">无数据</div></div>';}
+      var chk=checks?checkMap[r[0]]:null;
+      var agree=chk?(chk.agree===true):null;
+      var on=agree===true?' on':'';
+      var sub;
+      if(lv.signal){sub=(agree===false?'⚠ ':'✓ ')+esc(lv.signal.label);}
+      else{sub=lv.stroke_direction?('方向 '+esc(DIR[lv.stroke_direction]||lv.stroke_direction)):'无信号';}
+      return '<div class="cs'+on+'"><div class="cl">'+r[1]+' '+esc(lv.timeframe)+'</div><div class="cs2">'+sub+'</div></div>';
+    }).join('');
+    var rows;
+    if(checks&&checks.length){rows=checks.map(function(c){return checkRow(c.status==='ok',c.label,'',c.status||'neutral');});}
+    else{rows=(al.reasons||[]).map(function(t){return checkRow(false,t,'','neutral');});}
+    (al.invalidation||[]).forEach(function(t){rows.push(checkRow(false,t,''));});
+    if(res.meta&&res.meta.definition_mode){
+      var dm=res.meta.definition_mode;
+      var dmLabel=(dm==='digital_strict')?'数字层严格判定':(dm==='research_proxy'?'研究代理声明':txt(dm));
+      rows.push(checkRow(true,dmLabel,esc(dm)+' · execution_allowed=false'));
+    }
+    box.innerHTML=rows.length?rows.join(''):checkRow(false,'无判定明细','');
+  }
+
+  /* ---------- 失败态 ---------- */
+  function renderError(err){
+    $('qPrice').textContent='-';
+    var qPct=$('qPct');qPct.textContent='-';qPct.className='pct';
+    $('resoN').textContent='未评估';
+    var hint=noCode?('未指定代码 · 展示默认 '+DEFAULT_CODE+' · '):'';
+    $('subLine').textContent=hint+'数据加载失败';
+    $('codePill').textContent=code;
+    var status=err&&err.status?('HTTP '+err.status):'网络错误';
+    $('chainGrid').innerHTML=
+      '<div style="grid-column:1/-1;padding:34px 20px;text-align:center;color:var(--muted-fg)">'+
+        '<div style="font-size:14px;color:var(--err);font-weight:600;margin-bottom:8px">数据加载失败（'+esc(status)+'）</div>'+
+        '<div style="margin-bottom:16px">'+esc((err&&err.message)||'未知错误')+'</div>'+
+        '<a class="back" href="?code='+encodeURIComponent(code)+(tid?'&task='+encodeURIComponent(tid):'')+'">重试</a> '+
+        '<a class="back" href="'+esc(backHref)+'">换一只</a>'+
+      '</div>';
+    $('csBox').innerHTML='';
+    $('checksBox').innerHTML=checkRow(false,'数据加载失败',esc((err&&err.message)||''));
+    $('resRing').style.setProperty('--p','0');
+    $('resRv').textContent='未评估';
+    $('vName').textContent='未评估';
+    $('vDesc').textContent=(err&&err.message)||'';
+    $('cvTitle').textContent='级别收敛示意（不可用）';
+    $('cvG').innerHTML='';
+  }
+})();
+</script>
+</body>
+</html>

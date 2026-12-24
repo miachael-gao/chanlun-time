@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>选股结果 · 策略并集 · 六方周期选股终端</title>
+<link rel="stylesheet" href="/fonts/fira.css">
+<link rel="stylesheet" href="/ui/ui.css">
+<style>
+  /* 2026-12-01：移除 Google Fonts 外网 @import。受限网络下浏览器会等该请求超时，@import
+     阻塞 CSSOM → 从 setup 跳到本页长时间白屏。字体栈保留 Fira 优先，缺失自动回退系统字体。 */
+
+  :root{
+    --bg:#020617; --surface:#0E1223; --surface-2:#141a2e;
+    --primary:#0F172A; --secondary:#1E293B; --muted:#1A1E2F;
+    --border:#334155; --border-soft:#232c42;
+    --fg:#F8FAFC; --fg-2:#CBD5E1; --muted-fg:#94A3B8; --faint:#64748B;
+    --accent:#38BDF8; --accent-strong:#0EA5E9;
+    --accent-soft:rgba(56,189,248,.12); --accent-border:rgba(56,189,248,.45);
+    --up:#f05050; --down:#5ed4ad;            /* A 股红涨绿跌：红涨 / 绿跌 */
+    --warn:#F59E0B; --warn-soft:rgba(245,158,11,.12); --warn-border:rgba(245,158,11,.4);
+    --c-cyan:#22D3EE; --c-purple:#A78BFA; --c-blue:#3B82F6; --c-green:#34D399;
+    --hover-bg:#273449; --hover-border:#475569;
+    --radius:14px; --radius-sm:8px;
+    --mono:'Fira Code',ui-monospace,SFMono-Regular,Consolas,'Courier New',monospace;
+    --sans:'Fira Sans','PingFang SC','Microsoft YaHei',system-ui,-apple-system,'Segoe UI',sans-serif;
+    --shadow:0 18px 50px -18px rgba(0,0,0,.7);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{font-family:var(--sans);
+    background:
+      radial-gradient(1100px 500px at 80% -10%, rgba(56,189,248,.08), transparent 60%),
+      radial-gradient(900px 480px at -10% 110%, rgba(34,197,94,.05), transparent 60%),
+      var(--bg);
+    color:var(--fg);line-height:1.5;-webkit-font-smoothing:antialiased;font-size:13px;padding:28px 40px 46px}
+  button{font-family:var(--sans);cursor:pointer}
+  svg{display:block}
+  ::selection{background:var(--accent-soft)}
+  .wrap{max-width:1480px;margin:0 auto}
+
+  /* 顶部 */
+  .topbar{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+  .back{display:inline-flex;align-items:center;gap:7px;background:var(--secondary);color:var(--fg-2);
+    border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 14px;font-size:13px;font-weight:500;transition:.18s}
+  .back:hover{background:var(--surface-2);color:var(--fg);border-color:var(--border)}
+  .back svg{width:16px;height:16px}
+  a.back{text-decoration:none}
+  .crumb a{color:inherit;text-decoration:none;transition:.18s}
+  .crumb a:hover{color:var(--fg-2)}
+  .crumb{font-size:13px;color:var(--faint);display:flex;align-items:center;gap:8px}
+  .crumb .cur{color:var(--accent);font-weight:600}
+  .crumb .sep{opacity:.5}
+  .top-spacer{flex:1}
+  .pill-ver{font-family:var(--mono);font-size:11px;color:var(--muted-fg);border:1px solid var(--border);border-radius:999px;padding:5px 12px;background:var(--surface)}
+  .page-head{margin-bottom:18px}
+  h1{font-size:20px;font-weight:700;display:flex;align-items:center;gap:11px}
+  h1 .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  .sub{color:var(--muted-fg);font-size:12px;margin-top:6px}
+
+  /* 卡片 */
+  .card{background:linear-gradient(180deg,var(--surface),#0b1020);border:1px solid var(--border-soft);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px;padding:0 15px}
+  .section-head{display:flex;align-items:center;gap:11px;padding:14px 18px;border-bottom:1px solid var(--border-soft);background:linear-gradient(180deg,rgba(255,255,255,.02),transparent)}
+  .section-head .idx{width:26px;height:26px;border-radius:8px;flex:none;display:grid;place-items:center;background:var(--accent-soft);border:1px solid var(--accent-border);color:var(--accent);font-family:var(--mono);font-size:13px;font-weight:600}
+  .section-head h2{font-size:18px;font-weight:600}
+  .section-head .tag{margin-left:auto;font-size:12px;color:var(--faint);border:1px solid var(--border);border-radius:var(--radius-sm);padding:3px 8px;font-family:var(--mono)}
+  .section-body{padding:16px 0}
+
+  /* 策略并集卡 */
+  .union-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media(max-width:880px){.union-grid{grid-template-columns:1fr}}
+  .uc{display:flex;align-items:flex-start;gap:12px;text-align:left;cursor:pointer;
+    background:var(--surface-2);border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:14px 15px;transition:.18s;color:var(--fg)}
+  .uc:hover{border-color:var(--border);background:var(--surface-2)}
+  .uc:active{transform:translateY(1px)}
+  .uc[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent),0 10px 26px -14px var(--accent)}
+  .uc .ico{width:38px;height:38px;border-radius:var(--radius-sm);display:grid;place-items:center;background:var(--secondary);border:1px solid var(--border);flex:none}
+  .uc[aria-checked="true"] .ico{background:var(--accent);border-color:var(--accent);color:#04121d}
+  .uc .ico svg{width:20px;height:20px}
+  .uc .umeta{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+  .uc .uname{font-size:14px;font-weight:600}
+  .uc .udesc{font-size:11px;color:var(--muted-fg);margin-top:4px;line-height:1.5}
+  .uc .ucnt{font-family:var(--mono);font-size:11px;color:var(--accent);margin-top:7px;font-weight:600}
+  .uc[aria-checked="false"] .ucnt{color:var(--faint)}
+  .uc .box{width:19px;height:19px;border-radius:var(--radius-sm);border:2px solid var(--border);flex:none;display:grid;place-items:center;transition:.16s;background:var(--secondary);margin-top:2px}
+  .uc[aria-checked="true"] .box{background:var(--accent);border-color:var(--accent)}
+  .uc .box svg{width:12px;height:12px;color:#04121d;opacity:0;transform:scale(.4);transition:.15s}
+  .uc[aria-checked="true"] .box svg{opacity:1;transform:scale(1)}
+  .uc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .union-note{margin-top:12px;font-size:11px;color:var(--faint);display:flex;align-items:center;gap:8px}
+  .union-note .op{font-family:var(--mono);color:var(--accent);border:1px solid var(--accent-border);background:var(--accent-soft);border-radius:var(--radius-sm);padding:2px 8px;font-weight:600}
+
+  /* 工具条 */
+  .toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:13px 16px;border-bottom:1px solid var(--border-soft)}
+  .tk{font-size:12px;color:var(--muted-fg);font-weight:600}
+  .seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:3px}
+  .seg button{border:0;background:transparent;color:var(--muted-fg);border-radius:var(--radius-sm);padding:6px 13px;font-size:12px;font-weight:600;transition:.15s;display:inline-flex;align-items:center;gap:6px}
+  .seg button.on{background:var(--accent);color:#04121d}
+  .seg button:not(.on):hover{color:var(--fg)}
+  .seg button svg{width:13px;height:13px}
+  .cond{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+  .cond .mini{font-family:var(--mono);font-size:12px;padding:5px 11px;border-radius:var(--radius-sm);background:var(--surface-2);border:1px solid var(--border);color:var(--muted-fg)}
+  .cond .mini b{color:var(--fg-2);font-weight:600}
+  /* 2026-11-15：窗口下拉（结果页直接改窗口重跑，不用回设置页） */
+  .cond .mini.win{display:inline-flex;align-items:center;gap:6px}
+  .cond .mini select{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--fg);
+    background:transparent;border:0;outline:0;cursor:pointer;padding:0 2px;-webkit-appearance:none;appearance:none}
+  .cond .mini select:disabled{color:var(--faint);cursor:progress}
+  .cond .mini select option{background:var(--surface);color:var(--fg)}
+
+  /* 表格 */
+  /* 表格：collapse 模式，cell border 做分割线，无 border-spacing 空带 */
+  .table-scroll{overflow-x:auto;overflow-y:hidden;border-left:1px solid var(--border-soft);border-right:1px solid var(--border-soft)}
+  table{width:100%;border-collapse:collapse;font-size:12px;table-layout:auto}
+  /* 动态列宽约束：窄列保底 min-width，宽列限幅 max-width */
+  colgroup col:nth-child(1){max-width:260px}
+  colgroup col:nth-child(2){min-width:70px}
+  colgroup col:nth-child(3){min-width:70px}
+  colgroup col:nth-child(4){min-width:50px}
+  colgroup col:nth-child(5){min-width:80px}
+  colgroup col:nth-child(6){min-width:130px}
+  colgroup col:nth-child(7){min-width:76px}
+  colgroup col:nth-child(8){min-width:76px}
+  colgroup col:nth-child(9){min-width:60px}
+  /* 2026-11-28：新增「买卖点」列后表格变 10 列，综合/ dev 顺延到 8/9，操作列保底 90px。 */
+  colgroup col:nth-child(10){min-width:90px}
+  thead th{background:var(--secondary);color:var(--muted-fg);font-size:12px;font-weight:500;text-align:left;padding:11px 13px;white-space:nowrap;letter-spacing:.2px}
+  thead th:first-child{border-top-left-radius:var(--radius)}
+  thead th:last-child{border-top-right-radius:var(--radius)}
+  tbody td{padding:10px 13px;border-top:1px solid var(--border-soft);vertical-align:middle;white-space:nowrap;font-family:var(--sans);font-variant-numeric:tabular-nums;font-size:12px}
+  tbody tr:last-child td:first-child{border-bottom-left-radius:var(--radius)}
+  tbody tr:last-child td:last-child{border-bottom-right-radius:var(--radius)}
+  tbody tr{transition:.13s}
+  tbody tr:hover{background:rgba(56,189,248,.05)}
+  /* 列对齐：买点居中、窗口日期居中、方向居中、买卖点居中 */
+  th:nth-child(3),td:nth-child(3){text-align:center}
+  th:nth-child(4),td:nth-child(4){text-align:center}
+  th:nth-child(5),td:nth-child(5){text-align:center}
+  th:nth-child(7),td:nth-child(7){text-align:center}
+  .rk{flex:none;width:28px;font-family:var(--sans);font-variant-numeric:tabular-nums;color:var(--faint);font-size:12px;font-weight:500;text-align:left;padding-left:2px}
+  td:first-child{display:flex;align-items:flex-start;gap:14px}
+  .nm-wrap{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+  .code{font-family:var(--sans);font-variant-numeric:tabular-nums;font-weight:600;font-size:13px;color:var(--fg);line-height:1.3}
+  .nm{font-size:12px;color:var(--muted-fg)}
+  /* 停牌/退市票：旧任务结果保留，但整行标灰 + 「停牌」角标（title 显示末根日期），
+     避免被误读为「当时没选出来」；新任务由 stale_bars 硬门直接跳过，不会再产生 */
+  tr.stale td{opacity:.55}
+  tr.stale:hover td{opacity:.85}
+  .stale-tag{display:inline-block;margin-left:6px;font-size:10px;padding:1px 6px;border-radius:999px;
+    background:rgba(148,163,184,.15);border:1px solid var(--faint);color:var(--muted-fg);vertical-align:2px;letter-spacing:.2px}
+  .hdots{display:flex;gap:3px;margin-top:3px}
+  .hdots i{width:6px;height:6px;border-radius:50%;background:var(--faint)}
+  .hdots i.d{background:var(--accent);box-shadow:0 0 6px var(--accent)}
+  .hdots i.f{background:var(--c-cyan);box-shadow:0 0 6px var(--c-cyan)}
+  .hdots i.b{background:var(--c-green);box-shadow:0 0 6px var(--c-green)}
+  .px{font-family:var(--sans);font-variant-numeric:tabular-nums;font-weight:600}
+  .bt{color:var(--warn);font-weight:600;font-size:12px}
+  .bt.dn{color:var(--accent-strong)}
+  .pct{font-family:var(--sans);font-variant-numeric:tabular-nums;font-weight:700}
+  .pct.up{color:var(--up)} .pct.dn{color:var(--down)}
+  /* B3 背景层：RS 小标（只标注，不否决不升档） */
+  .rs{font-family:var(--mono);font-size:11px;padding:2px 7px;border-radius:999px;margin-left:7px;vertical-align:1px;white-space:nowrap}
+  .rs-h{color:var(--down);border:1px solid rgba(94,212,173,.4);background:rgba(94,212,173,.12)}
+  .rs-s{color:var(--faint);border:1px solid var(--border);background:var(--surface-2)}
+
+  /* 链 / 共振 */
+  .chain-cell{display:flex;flex-direction:column;gap:5px}
+  .chains{display:flex;gap:4px}
+  .chtag{font-family:var(--mono);font-size:11px;font-weight:600;padding:2px 7px;border-radius:var(--radius-sm);border:1px solid var(--border);color:var(--faint);background:var(--surface-2)}
+  /* 链 A/B/C：统一天青色系，由实到淡分档（A 最深 → C 最浅） */
+  .chtag.A.on{color:#04121d;background:#38BDF8;border-color:#38BDF8}
+  .chtag.B.on{color:#04121d;background:rgba(56,189,248,.70);border-color:rgba(56,189,248,.70)}
+  .chtag.C.on{color:#7DD3FC;background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.40)}
+  .reso{display:flex;align-items:center;gap:7px}
+  .reso .rs{font-family:var(--mono);font-size:14px;font-weight:700;color:var(--accent)}
+  /* 共振星号：用设计令牌 --warn(#F59E0B 桔黄) 提亮，只改颜色不改语义 */
+  .reso-star{color:var(--warn);font-weight:700;letter-spacing:1px}
+  .sig-badge{display:inline-block;padding:1px 6px;border-radius:6px;font-size:11px;font-weight:700;letter-spacing:.02em}
+  .sig-strict{color:#16a34a;background:rgba(22,163,74,.12);border:1px solid rgba(22,163,74,.35)}
+  .sig-weak{color:var(--warn);background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.35)}
+  .badge{display:inline-flex;font-size:10px;font-weight:700;font-family:var(--mono);padding:2px 7px;border-radius:999px;letter-spacing:.2px}
+  .badge.r3{background:rgba(34,197,94,.15);color:var(--down);border:1px solid rgba(34,197,94,.45)}
+  .badge.r2{background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-border)}
+  .badge.r1{background:var(--secondary);color:var(--muted-fg);border:1px solid var(--border)}
+  /* 展示层链关系（2026-11-07）：单链 / 父子层共振 / 多链无共振，只标注事实 */
+  .pcbadge{display:inline-flex;margin-left:6px;font-size:10px;font-weight:700;font-family:var(--mono);padding:1px 6px;border-radius:999px;border:1px solid var(--border);color:var(--faint);background:var(--surface-2);vertical-align:1px;white-space:nowrap}
+  .pcbadge.pc-pair{color:var(--accent);border-color:var(--accent-border);background:var(--accent-soft)}
+  .pcbadge.pc-multi{color:var(--muted-fg)}
+  .pcbadge.pc-more{color:var(--faint)}
+  /* v7.95s：孤儿单链补偿趟标记（只标注，不参与排序） */
+  .pcbadge.pc-orphan{color:var(--accent);border-color:var(--accent-border);border-style:dashed;background:var(--accent-soft)}
+  .empty{font-family:var(--mono);font-size:11px;color:var(--faint)}
+
+  /* 背驰 */
+  .tag2{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--faint)}
+  .tag2 + .tag2{margin-left:4px}
+  /* 背驰：统一青色系，区间套（多级别）深档实底 / 结构背驰浅档淡底 */
+  .tag2.str.on{color:#67E8F9;border-color:rgba(34,211,238,.38);background:rgba(34,211,238,.13)}
+  .tag2.rng.on{color:#04121d;border-color:#22D3EE;background:#22D3EE}
+
+  /* 基本面 */
+  .fund{display:flex;flex-wrap:wrap;gap:4px}
+  .ftag{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--faint)}
+  /* 基本面：统一绿色系，按利好强度分三档（s1 深实底 / s2 中淡底 / s3 最浅） */
+  .ftag.s1{color:#052e1b;background:#34D399;border-color:#34D399;font-weight:700}
+  .ftag.s2{color:#6EE7B7;border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.18)}
+  .ftag.s3{color:rgba(110,231,183,.62);border-color:rgba(52,211,153,.22);background:rgba(52,211,153,.07)}
+  .mini-btn{background:var(--surface-2);border:1px solid var(--border);color:var(--fg-2);border-radius:8px;padding:5px 11px;font-size:12px;transition:.15s}
+  .mini-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+  a.mini-btn{display:inline-flex;align-items:center;text-decoration:none;cursor:pointer}
+
+  .foot{display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--border-soft);color:var(--muted-fg);font-size:12px}
+  .foot .mono{font-family:var(--mono);color:var(--fg-2)}
+  /* 批次六 T4：分页条（每页 100） */
+  .foot-page{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .foot-page #pageInfo{font-family:var(--mono);font-size:11px;color:var(--fg-2);min-width:76px;text-align:center}
+  .foot-page .mini-btn[disabled]{opacity:.4;cursor:not-allowed}
+  .empty-state{padding:60px 20px;text-align:center;color:var(--faint)}
+  .empty-state .ei{width:46px;height:46px;border-radius:var(--radius-sm);background:var(--surface-2);border:1px solid var(--border);display:grid;place-items:center;margin:0 auto 14px}
+  .empty-state .ei svg{width:22px;height:22px}
+  .empty-state .elink{margin-top:14px}
+
+  /* 任务进度 — 黄色圆圈百分比 */
+  .run-state{padding:44px 22px}
+  .run-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .run-row .rt{font-family:var(--sans);font-size:12px;color:var(--fg-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .ring-pbar{width:44px;height:44px;border-radius:50%;background:conic-gradient(var(--warn) 0deg,var(--surface-2) 0deg);display:grid;place-items:center;flex:none;transition:background .25s}
+  .ring-inner{width:34px;height:34px;border-radius:50%;background:var(--surface);display:grid;place-items:center}
+  .ring-pct{font-family:var(--sans);font-weight:600;font-size:12px;color:var(--warn);font-variant-numeric:tabular-nums;line-height:1}
+  .pbar{flex:1;min-width:220px;height:8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);overflow:hidden}
+  .pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent-strong),var(--accent));transition:width .3s}
+
+  .toast{position:fixed;left:50%;bottom:34px;transform:translate(-50%,24px);opacity:0;pointer-events:none;
+    background:var(--surface);border:1px solid var(--accent);border-radius:12px;padding:12px 18px;
+    box-shadow:0 18px 50px -12px rgba(0,0,0,.8);display:flex;align-items:center;gap:11px;font-size:13px;
+    transition:.28s cubic-bezier(.2,.8,.2,1);max-width:90vw;z-index:50}
+  .toast.show{transform:translate(-50%,0);opacity:1}
+  .toast b{font-family:var(--mono)}
+
+  /* 键盘焦点统一描边 */
+  button:focus-visible, a:focus-visible, [role="radio"]:focus-visible, [role="checkbox"]:focus-visible,
+  .back:focus-visible, .uc:focus-visible, .seg button:focus-visible,
+  .chtag:focus-visible, .tag2:focus-visible, .ftag:focus-visible{
+    outline:2px solid var(--accent);outline-offset:2px;
+  }
+
+  @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+  /* 批次五 T3：返回定位行高亮（浅色描边 2 秒淡出，不引入新令牌） */
+  @keyframes rowFlash{0%{box-shadow:inset 0 0 0 2px var(--accent)}100%{box-shadow:inset 0 0 0 0 rgba(0,0,0,0)}}
+  #tb tr.row-flash td{animation:rowFlash 2s ease-out forwards}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <a class="back" href="./screen-setup.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+      返回
+    </a>
+    <div class="crumb">
+      <a href="./screen-setup.html">选股</a><span class="sep">/</span>
+      <span>条件设置</span><span class="sep">/</span>
+      <span class="cur">选股结果</span>
+    </div>
+    <div class="top-spacer"></div>
+    <span class="pill-ver" id="pillVer">LF6</span>
+  </div>
+
+  <div class="page-head">
+    <h1><span class="dot"></span>选股结果 · 个股列表</h1>
+    <div class="sub" id="subLine">无前视滚动扫描 · 含确认延迟 · 数据加载中…</div>
+    <div class="sub" id="bgBar" style="display:none"></div>
+    <div class="sub" id="scopeBar" style="display:none"></div>
+    <div class="sub" id="scoreNote" style="display:none"></div>
+  </div>
+
+  <!-- 策略并集 -->
+  <div class="card">
+    <div class="section-head">
+      <div class="idx">1</div>
+      <h2>策略选择（并集）</h2>
+      <span class="tag">多选 · 并集 ∪</span>
+    </div>
+    <div class="section-body">
+      <div class="union-grid" id="unionGroup">
+        <button type="button" class="uc" role="checkbox" aria-checked="true" data-k="num">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 9h10M7 13h6M9 7v10M14 7v4"/><circle cx="17" cy="17" r="2.2"/></svg></span>
+          <span class="umeta">
+            <span class="uname">数字选股策略</span>
+            <span class="udesc">六方周期 T1/T2 与 LF6 匹配，显示 A/B/C 链命中，按共振排序</span>
+            <span class="ucnt" id="cntNum" role="status" aria-live="polite"></span>
+          </span>
+          <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+        </button>
+        <button type="button" class="uc" role="checkbox" aria-checked="true" data-k="form">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 4 5-7 4 4"/><path d="M3 21h18"/></svg></span>
+          <span class="umeta">
+            <span class="uname">形态选股</span>
+            <span class="udesc">缠论结构背驰与区间套背驰，按背驰级别排序</span>
+            <span class="ucnt" id="cntForm"></span>
+          </span>
+          <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+        </button>
+        <button type="button" class="uc" role="checkbox" aria-checked="true" data-k="fund">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+          <span class="umeta">
+            <span class="uname">基本面选股</span>
+            <span class="udesc">财务基本面、订单、估值三维指标</span>
+            <span class="ucnt" id="cntFund"></span>
+          </span>
+          <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+        </button>
+      </div>
+      <div class="union-note">
+        <span class="op">∪ 并集</span>
+        同时勾选多个策略时，结果取<b style="color:var(--fg-2)">并集</b>：命中任一策略即纳入；代码下方圆点表示命中类别（天蓝=数字 / 青=形态 / 绿=基本面）。
+      </div>
+    </div>
+  </div>
+
+  <!-- 个股列表 -->
+  <div class="card">
+    <div class="section-head">
+      <div class="idx">2</div>
+      <h2>个股列表</h2>
+      <span class="tag" id="listTag">—</span>
+    </div>
+    <div class="toolbar">
+      <span class="tk">排序</span>
+      <div class="seg" id="sortSeg" role="tablist" aria-label="排序方式">
+        <button type="button" role="tab" aria-selected="false" data-s="code">代码 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        <button type="button" role="tab" aria-selected="false" data-s="buy">买点 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        <button type="button" role="tab" aria-selected="true" class="on" data-s="combined">综合 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        <button type="button" role="tab" aria-selected="false" data-s="date">日期 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        <button type="button" role="tab" aria-selected="false" data-s="win">窗口 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        <button type="button" role="tab" aria-selected="false" data-s="dir">方向 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      </div>
+      <div class="cond" id="condBox"></div>
+    </div>
+
+    <div class="table-scroll">
+      <div class="run-state" id="runState" style="display:none">
+        <div class="run-row">
+          <div class="ring-pbar" id="ringPbar"><div class="ring-inner"><span class="ring-pct" id="ringPct">0%</span></div></div>
+          <span class="rt" id="runText">扫描中…</span>
+          <button type="button" class="mini-btn" id="btnCancel">取消</button>
+          <button type="button" class="mini-btn" id="btnForce" style="display:none">强制结束</button>
+          <a class="mini-btn" href="./screen-setup.html?from=result">返回设置</a>
+        </div>
+      </div>
+      <table id="tbl">
+        <colgroup>
+          <col style="width:auto">
+          <col style="width:auto">
+          <col style="width:auto">
+          <col style="width:auto">
+          <col style="width:auto">
+          <col style="width:auto">
+          <col style="width:auto">
+          <col style="width:auto">
+          <col style="width:auto">
+          <col style="width:auto">
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">代码 / 名称</th>
+            <th scope="col" title="链标签：起点池=走势首尾端点（chan segseg）∪ 事实点；事实点=上市首日/全史最高/全史最低">链标签</th>
+            <th scope="col">买点</th>
+            <th scope="col">方向</th>
+            <th scope="col">窗口日期</th>
+            <th scope="col">日期 · 价格</th>
+            <th scope="col" style="text-align:center" title="结构层买卖点档位：严格(czsc 二买二卖/一买)15 分 · 类(盘整降级观察)8 分 · 无同向 0，来自结构分「买卖点」维度">买卖点</th>
+            <th scope="col" style="text-align:right" title="★ 由综合分换算：≥53.3 三星、≥43.3 二星、其余一星（不归一满分 66.7）；悬停看结构分项与综合分">综合</th>
+            <th scope="col" style="text-align:right">dev</th>
+            <th scope="col" style="text-align:right">操作</th>
+          </tr>
+        </thead>
+        <tbody id="tb"></tbody>
+      </table>
+      <div class="empty-state" id="emptyState" style="display:none">
+        <div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></div>
+        <div id="emptyMsg">暂无选股结果</div>
+        <div class="elink"><a class="mini-btn" href="./screen-setup.html?from=result">去设置条件</a></div>
+      </div>
+    </div>
+
+    <div class="foot">
+      <span>共 <b class="mono" id="footN">0</b> 只命中<span class="mono" id="footChains"></span> <span id="footExtra"></span></span>
+      <span class="foot-page" id="footPage" style="display:none">
+        <button type="button" class="mini-btn" id="prevPage">‹ 上一页</button>
+        <span id="pageInfo">第 1 / 1 页</span>
+        <button type="button" class="mini-btn" id="nextPage">下一页 ›</button>
+      </span>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastText"></span></div>
+
+<script src="/ui/ui.js"></script>
+<script>
+(function(){
+    var ROWS=[];
+  var PAGE_SIZE=100;  /* 批次六 T4：每页 100，页码入 screenResultState 持久化 */
+  var DEFAULT_WINDOW=30;   /* 与后端扫描默认窗口保持一致 */
+  var PC_PRICE_TOL=0.004;  /* 父子链终2 价格容差：0.4% */
+  var INDEX_YEARS=1;       /* 指数仅用于 20 日背景与行内 RS 取点，1 年足够 */
+  var INDEX_BARS=null;     /* B3 背景层：上证指数 1d bars，供行内 RS 标注 */
+  var INDEX_DATES=[], INDEX_CLOSES=[];
+  var RS_CACHE={};         /* 行内 RS 结果缓存：排序/翻页不重复计算 */
+  var indexPromise=null;   /* 指数请求去重：renderResult 多次调用只发一次 */
+  var fundDone=false;      /* 基本面探测只发一次 */
+  var state={num:true,form:true,fund:true,sort:'combined',sortDir:1,page:1};
+  /* T7 买点派生展示（买点默认序 一买→二买→三买→卖点→none） */
+  /* v793_rules.classify_buy_type 返回 type='1'/'2'/'3'，方向由 hit.up 决定：
+     up=False → 买点，up=True → 卖点。旧键 '1buy'/'1sell' 仅为兼容历史数据。 */
+  function buyRank(r){
+    var t=String(r.buy_type==null?'':r.buy_type);
+    var up=!!r.up;
+    if(t==='1')return up?4:1;
+    if(t==='2')return up?5:2;
+    if(t==='3')return up?6:3;
+    if(t==='1buy')return 1; if(t==='2buy')return 2; if(t==='3buy')return 3;
+    if(t==='1sell')return 4; if(t==='2sell')return 5; if(t==='3sell')return 6;
+    return 7;
+  }
+  function buyLabel(v){
+    var isObj=(v&&typeof v==='object');
+    var t=String(isObj?(v.buy_type==null?'':v.buy_type):(v==null?'':v));
+    var up=!!(isObj&&v.up);
+    var map=up?{'1':'一卖','2':'二卖','3':'三卖','1buy':'一买','2buy':'二买','3buy':'三买','1sell':'一卖','2sell':'二卖','3sell':'三卖'}
+              :{'1':'一买','2':'二买','3':'三买','1buy':'一买','2buy':'二买','3buy':'三买','1sell':'一卖','2sell':'二卖','3sell':'三卖'};
+    /* 未分类（buy_type 为空，如「不满足三类几何条件」）不再显示「—」，
+       按方向给通用标签：跌链=买、涨链=卖 */
+    return map[t]||(up?'卖':'买');
+  }
+  /* B3 背景层：RS = 个股区间收益 − 指数同期收益；只标注，不参与排序/否决/升档 */
+  /* 日期升序数组二分：O(log n) 取代线性扫（原实现每次排序/翻页都全表扫） */
+  function idxCloseAt(date){
+    if(!INDEX_DATES.length||!date)return null;
+    var dstr=String(date),lo=0,hi=INDEX_DATES.length-1,ans=-1;
+    while(lo<=hi){
+      var mid=(lo+hi)>>1;
+      if(INDEX_DATES[mid]<=dstr){ans=mid;lo=mid+1;}
+      else hi=mid-1;
+    }
+    return ans<0?null:INDEX_CLOSES[ans];
+  }
+  function rsLabel(r){
+    if(!INDEX_DATES.length)return '';
+    var key=String(r.code||'')+'|'+String(r.date||'')+'|'+String(r.end2_date||'');
+    if(Object.prototype.hasOwnProperty.call(RS_CACHE,key))return RS_CACHE[key];
+    var out='';
+    var p1=num(r.price),p2=num(r.end2_price);
+    if(p1!==null&&p2!==null&&p1){
+      var c1=idxCloseAt(r.date),c2=idxCloseAt(r.end2_date);
+      if(c1!==null&&c2!==null&&c1){
+        var rs=((p2-p1)/p1)-((c2-c1)/c1);
+        out=rs>0?'<span class="rs rs-h">抗跌</span>':'<span class="rs rs-s">同步</span>';
+      }
+    }
+    RS_CACHE[key]=out;
+    return out;
+  }
+  var pollTimer=null, currentTask=null, scopeHint=null;
+  /* 2026-11-21：结构分异步补算——result 一到就渲染，补算中的快照只画一次 */
+  var snapRendered=false;    /* 本轮任务是否已渲染过快照 */
+  var pendingRendered=false; /* 已渲染的快照是否处于「补算中」 */
+  /* 稳健加固：补算阶段 result 已有数 MB，若每 2s 轮询都重传会拖卡前端。
+     首帧拿到 result 后切 lite（include_result=0，只取进度），补算收尾再拉一次完整结果。 */
+  var pollLite=false;
+  var scoreNote=document.getElementById('scoreNote');
+  var scoreNoteTimer=null, scoreFadeTimer=null;
+  /* 批次五：URL 管「看谁」，sessionStorage 管「怎么筛怎么排」 */
+  var viewTaskId=null;          /* 当前展示的任务 ID（URL/sessionStorage/latest 三入口归一） */
+  var taskMeta=null;            /* 任务 payload 的 {scope,total,window}，范围条优先用 */
+  var curWinShown=30;           /* 当前结果对应的扫描窗口，重跑失败要回滚下拉值 */
+  var pendingRow='';            /* 四级返回待定位的行代码（带前缀） */
+  try{pendingRow=new URLSearchParams(location.search).get('row')||'';}catch(e){}
+  function stateKey(){return 'screenResultState2:'+(viewTaskId||'latest');}  /* v2：默认排序改为共振降序，旧键作废避免沿用 buy */
+  function saveState(){
+    try{sessionStorage.setItem(stateKey(),JSON.stringify({num:state.num,form:state.form,fund:state.fund,sort:state.sort,sortDir:state.sortDir||1,page:state.page||1}));}catch(e){}
+  }
+  function restoreState(){
+    try{
+      var s=JSON.parse(sessionStorage.getItem(stateKey())||'null');
+      if(s&&typeof s==='object'){
+        if(typeof s.num==='boolean')state.num=s.num;
+        if(typeof s.form==='boolean')state.form=s.form;
+        if(typeof s.fund==='boolean')state.fund=s.fund;
+        if(typeof s.sort==='string'&&s.sort)state.sort=s.sort;
+        if(typeof s.sortDir==='number'&&(s.sortDir===1||s.sortDir===-1))state.sortDir=s.sortDir;
+        if(typeof s.page==='number'&&s.page>=1)state.page=Math.floor(s.page);
+      }
+    }catch(e){}
+    syncControls();
+  }
+  /* 恢复后必须同步控件激活态：筛选 aria-checked + 排序 .on */
+  function syncControls(){
+    document.querySelectorAll('#unionGroup .uc').forEach(function(c){
+      c.setAttribute('aria-checked',state[c.dataset.k]?'true':'false');
+    });
+    document.querySelectorAll('#sortSeg button').forEach(function(b){
+      b.classList.toggle('on',b.dataset.s===state.sort);
+      b.setAttribute('aria-selected',b.dataset.s===state.sort?'true':'false');
+      var arrow=b.querySelector('svg path');
+      if(arrow)arrow.setAttribute('d',(b.dataset.s===state.sort&&state.sortDir<0)?'M7 14l5-5 5 5':'M7 10l5 5 5-5');
+    });
+  }
+
+  var tb=document.getElementById('tb'),
+      tbl=document.getElementById('tbl'),
+      empty=document.getElementById('emptyState'),
+      emptyMsg=document.getElementById('emptyMsg'),
+      runState=document.getElementById('runState'),
+      runText=document.getElementById('runText');
+
+  /* ---------- 渲染防御工具（公共实现见 /ui/ui.js） ---------- */
+  var esc=SFUI.esc;
+  function dash(v){return (v===undefined||v===null||v==='')?'-':v;}
+  /* 后端 ScreenResult.scope 对自选池回空串，用任务态 scope 兜底并汉化；board 用 board_label */
+  var BOARD_LABEL={sh_a:'上海A股',kcb:'科创板',sz_a:'深圳A股',orig_smb:'原中小板',cyb:'创业板'};
+  /* 真实任务 GET 的 to_dict() 只带 board、不带 board_label，用 key→中文兜底 */
+  function boardName(){
+    return (taskMeta&&(taskMeta.board_label||BOARD_LABEL[taskMeta.board]))||(taskMeta&&taskMeta.board)||'板块';
+  }
+  function scopeText(result){
+    var s=(taskMeta&&taskMeta.scope)||(result&&result.scope)||scopeHint||'';
+    if(s==='board')return boardName();
+    return s?(s==='watchlist'?'自选池':String(s)):'';
+  }
+  var num=SFUI.num;
+  /* 409 单飞锁统一解析（实现见 /ui/ui.js） */
+  var parse409=SFUI.parse409;
+  var fmtPrice=SFUI.fmtPrice;
+  var fmtDate=SFUI.fmtDate;
+  function datePriceCell(r){
+    var d=fmtDate(r.date),p=fmtPrice(r.price);
+    if(d==='-'&&p==='-')return '<span class="empty">-</span>';
+    return '<span class="px">'+esc(d)+' '+esc(p)+'</span>';
+  }
+
+  /* ---------- 筛选 / 排序（真实字段） ---------- */
+  function hitNum(r){return !!r.tag;}
+  function hitForm(){return false;}   /* 本接口仅数字策略明细 */
+  function hitFund(){return false;}
+  function unionHit(r){
+    return (state.num&&hitNum(r))||(state.form&&hitForm(r))||(state.fund&&hitFund(r));
+  }
+  function devOf(r){var n=num(r.dev);return n===null?999:n;}
+
+  /* ---------- 展示层链关系（2026-11-07 用户规则） ----------
+     1) 单链命中照常展示，不因未配成父子层而不出；
+     2) 同票同向多链：按「父子层共振」判断并标注——父子同终2（日期相同、价格近似），
+        且子链起点落在父链 (终1, 终2) 开区间内，父链起点更早；
+     3) 未构成父子层的多链同样展示，标「N链·无共振」，不淘汰、不隐藏。
+     只标注事实，不改命中判定、筛选与排序。 */
+  function chainKey(r){return String(r.code||'')+'|'+(r.up===true?'1':'0');}
+  function pcPair(a,b){
+    if(!a||!b||a===b)return null;
+    if(!a.date||!b.date||String(a.date)===String(b.date))return null;
+    if(!a.end1_date||!a.end2_date||!b.end1_date||!b.end2_date)return null;
+    if(String(a.end2_date)!==String(b.end2_date))return null;
+    var pa=num(a.end2_price),pb=num(b.end2_price);
+    if(pa===null||pb===null)return null;
+    if(Math.abs(pa-pb)>Math.max(Math.abs(pb)*PC_PRICE_TOL,0.01))return null;
+    var f=String(a.date)<String(b.date)?a:b, s=(f===a)?b:a;
+    if(String(s.date)>String(f.end1_date)&&String(s.date)<String(f.end2_date))return {father:f,son:s};
+    return null;
+  }
+  function relOf(r,group){
+    if(!group||group.length<2)return {cls:'',text:'单链'};
+    for(var i=0;i<group.length;i++){
+      var pr=pcPair(r,group[i]);
+      if(pr)return {cls:'pc-pair',text:pr.father===r?'父子层共振·父':'父子层共振·子'};
+    }
+    return {cls:'pc-multi',text:group.length+'链·无共振'};
+  }
+  /* v7.93e：引擎已回填 pc_role（新任务直接消费；旧任务/缓存回放退回 relOf） */
+  var pcSizes={};
+  function pcText(r){
+    var n=pcSizes[r.pc_group]||1;
+    var d=(num(r.pc_depth)||1);
+    if(r.pc_role==='father')return '父子层共振·父 L'+d;
+    if(r.pc_role==='son')return '父子层共振·子 L'+d;
+    if(r.pc_role==='both')return '父子层共振·中 L'+d;
+    return n>=2?(n+'链·无共振'):'单链';
+  }
+  function isPcRole(x){return x.pc_role==='father'||x.pc_role==='son'||x.pc_role==='both';}
+  /* 方案 A（2026-11-24 用户裁定）：行徽标按全票聚合——
+     同票同向存在父子层链时，不因代表链恰好是独立单链而丢掉共振事实；
+     徽标取组内层数最深（同深取叶子侧）的 pc 链作为依据。 */
+  function relView(r,group){
+    var mem=group||[r];
+    var pc=mem.filter(isPcRole);
+    var rr=r;
+    /* v7.95s：补偿链按自身 pc_role 实际展示，不被同票父子层链顶替 */
+    if(!r.orphan_son&&pc.length&&!isPcRole(r)){
+      rr=pc.slice().sort(function(a,b){
+        return ((num(b.pc_depth)||1)-(num(a.pc_depth)||1))||
+               ((num(b.pc_layer_count)||1)-(num(a.pc_layer_count)||1));
+      })[0];
+    }
+    if(!rr.pc_role)return relOf(r,mem);
+    var n=pcSizes[rr.pc_group]||pc.length||1;
+    var cls=(rr.pc_role==='single')?((n>=2)?'pc-multi':''):'pc-pair';
+    return {cls:cls,text:pcText(rr)};
+  }
+  function uniqCodes(rows){
+    var s={};rows.forEach(function(r){if(r.code)s[r.code]=1;});
+    return Object.keys(s).length;
+  }
+
+  /* 共振 tab = 按 strength_score 降序（2026-11-04 用户裁定，覆盖原 X4「禁止数字进排序」第 2 条）；
+     同分用形态键 dev↑ / 日期↓ 作稳定 tie-break；缺值恒排最后且不随升降序翻转 */
+  function sortCmp(a,b){
+    var r;
+    if(state.sort==='combined'){
+      var ca=num(a.combined_score),cb=num(b.combined_score);
+      if(ca===null||cb===null){
+        /* 综合分全缺失（结构分不可用）时退化为数字分降序，不能落到 dev 升序 */
+        if(ca===null&&cb===null)return ((num(b.strength_score)||0)-(num(a.strength_score)||0))||devOf(a)-devOf(b);
+        return ca===null?1:-1;                 /* 缺值恒排最后，不乘 sortDir */
+      }
+      r=(cb-ca)||((num(b.strength_score)||0)-(num(a.strength_score)||0))||devOf(a)-devOf(b);
+    }
+    else if(state.sort==='buy')r=buyRank(a)-buyRank(b)||devOf(a)-devOf(b);
+    else if(state.sort==='date')r=String(b.date||'').localeCompare(String(a.date||''));
+    else if(state.sort==='win')r=(num(b.win)||0)-(num(a.win)||0)||devOf(a)-devOf(b);
+    else if(state.sort==='dir')r=(b.up===true?1:0)-(a.up===true?1:0)||devOf(a)-devOf(b);
+    else if(state.sort==='dev'){
+      var sa=num(a.strength_score),sb=num(b.strength_score);
+      if(sa===null||sb===null){
+        if(sa===null&&sb===null)return 0;
+        return sa===null?1:-1;                 /* 缺值恒排最后，不乘 sortDir */
+      }
+      r=(sb-sa)||devOf(a)-devOf(b)||String(b.date||'').localeCompare(String(a.date||''));
+    }
+    else if(state.sort==='code'){
+      /* 复盘按代码定位（2026-11-29 用户裁定）：主键代码升序，同代码内方向 + 日期作稳定 tie-break */
+      r=String(a.code||'').localeCompare(String(b.code||''))
+        ||((b.up===true?1:0)-(a.up===true?1:0))
+        ||String(b.date||'').localeCompare(String(a.date||''));
+    }
+    else r=devOf(a)-devOf(b);
+    return r*state.sortDir;
+  }
+  function cur(){var list=ROWS.filter(unionHit);list.sort(sortCmp);return list;}
+
+  /* 方案 B（2026-11-24 用户裁定）：同票代表链优先「主起点 → 层数深 → 深度深」，
+     与后端 SORT_BY_REPLICATION 的意图一致；只决定该票显示哪条链，不淘汰任何命中。 */
+  function betterRep(a,b){
+    var pa=(a.start_level==='primary'?1:0),pb=(b.start_level==='primary'?1:0);
+    if(pa!==pb)return pa>pb?a:b;
+    var la=(num(a.pc_layer_count)||1),lb=(num(b.pc_layer_count)||1);
+    if(la!==lb)return la>lb?a:b;
+    var da=(num(a.pc_depth)||1),db=(num(b.pc_depth)||1);
+    if(da!==db)return da>db?a:b;
+    return a;
+  }
+  /* REQ-019：同一只票只出一行——保留代表链，其余链数折叠为「另有 N 条」 */
+  function dedupeCodes(list){
+    var seen={},out=[];
+    list.forEach(function(r){
+      var k=r.code||'';
+      if(k&&seen[k]!==undefined){var e=out[seen[k]];e.more++;e.row=betterRep(e.row,r);return;}
+      if(k)seen[k]=out.length;
+      out.push({row:r,more:0});
+    });
+    /* 代表链替换后按显示字段重排，保证行序与行内数值一致 */
+    out.sort(function(x,y){return sortCmp(x.row,y.row);});
+    return out;
+  }
+
+  /* 三个小亮点 = 共振档位（2026-11-15 用户裁定）：亮几个就代表几档，最多 3 个；
+     不再表示「数字/形态/基本面」命中来源，与右侧综合星级并排展示、互不冲突 */
+  function dots(r){
+    var n=Math.max(0,Math.min(3,Number(r.strength)||0));
+    var html='';
+    for(var i=0;i<3;i++)html+='<i class="'+(i<n?'d':'')+'"></i>';
+    return '<div class="hdots" title="共振档位 '+n+'/3">'+html+'</div>';
+  }
+
+  function runVisible(){return runState.style.display!=='none';}
+
+  /* T3 返回定位：渲染完成后若 URL 带 row，滚动到该行并 2 秒高亮；不改变排序，找不到静默跳过 */
+  function locateRow(){
+    if(!pendingRow)return;
+    /* row 来自 URL，只接受代码字符集，杜绝 ] / \ 等破坏选择器 */
+    if(!/^[A-Za-z0-9._-]{1,24}$/.test(pendingRow)){pendingRow='';return;}
+    var el=null;
+    try{el=tb.querySelector('tr[data-code="'+pendingRow+'"]');}catch(e){el=null;}
+    if(!el){pendingRow='';return;}   /* 未命中即清空，避免每次 render 重试 */
+    pendingRow='';
+    el.scrollIntoView({block:'center'});
+    el.classList.add('row-flash');
+    setTimeout(function(){el.classList.remove('row-flash');},2000);
+  }
+
+  /* 综合星级（2026-11-15 用户裁定）：直接由综合分换算，取代原「共振档位」星星；
+     结构与综合的具体数值不再单独成列，全部收进悬停提示 */
+  function combinedCell(r){
+    var st=num(r.structure_score),cb=num(r.combined_score);
+    var parts=r.structure_parts||{};
+    var mis=r.structure_state==='misaligned';
+    /* 0 分语义：终2 处形态未对齐（chan.py 无同向结构点）＝结构层否决，仍照常按 1/3 加权 */
+    var stTxt=st===null?'未算':(mis?'0（形态未对齐）':(' '+st+'（区间套'+(parts.nest||0)+' 背驰'+(parts.divergence||0)+
+        ' 买卖点'+(parts.signal||0)+'）'));
+    var tip='综合分'+(cb===null?'未算':(' '+cb.toFixed(1)))+
+      '｜结构分'+stTxt+
+      '｜数字 1/3 + 结构 1/3（不归一，满分 66.7）';
+    if(cb===null)return '<span title="'+esc(tip)+'">—</span>';
+    /* 星级阈值只在后端 ranking.STAR_LEVELS 一处定义，前端只负责按档位重复★ */
+    var n=num(r.combined_star);
+    if(n===null)return '<span title="'+esc(tip)+'">—</span>';
+    /* 夹紧到 0..5 整数：防止脏数据（负数/小数/越界）导致 repeat RangeError 或异常长串 */
+    n=Math.max(0,Math.min(5,Math.floor(n)));
+    return '<span class="reso-star" title="'+esc(tip)+'">'+'★'.repeat(n)+'</span>';
+  }
+  /* 结构层买卖点档位（结构分「买卖点」维度，chan.py 点类型）：一类 20 / 盘整一类 14 / 二类 9 / 三类 5 */
+  function signalBadge(r){
+    var p=r.structure_parts||{};
+    var v=num(p.signal);
+    if(v===null)return '<span class="mini" title="结构分未接入">—</span>';
+    if(v>=20)return '<span class="sig-badge sig-strict" title="chan.py 一类买卖点（趋势背驰确认）">一类 20</span>';
+    if(v>=14)return '<span class="sig-badge sig-weak" title="chan.py 盘整一类买卖点（盘整背驰确认）">盘整一类 14</span>';
+    if(v>0)return '<span class="sig-badge sig-weak" title="chan.py 二类/三类买卖点（无背驰率）">'+(v>=9?'二类 9':'三类 5')+'</span>';
+    /* 0 分不是「没有买卖点」而是终2 处形态没对齐（结构层否决），文案单独区分 */
+    if(r.structure_state==='misaligned')return '<span class="mini" title="终2 处 chan.py 无同向买卖点（形态未对齐）">未对齐</span>';
+    return '<span class="mini" title="chan.py 无同向买卖点">—</span>';
+  }
+  function render(){
+    if(runVisible())return;
+    var list=cur();
+    var chainTotal=list.length;
+    var ded=dedupeCodes(list);
+    var shown=ded.map(function(x){return x.row;});
+    var moreByCode={};
+    ded.forEach(function(x){moreByCode[x.row.code||'']=x.more;});
+    var totalPages=Math.max(1,Math.ceil(shown.length/PAGE_SIZE));
+    /* 批次六 T4：?row= 跨页定位——先算目标行所在页，切页后再渲染 */
+    if(pendingRow){
+      var at=-1;
+      for(var k=0;k<shown.length;k++){if(shown[k].code===pendingRow){at=k;break;}}
+      if(at>=0){var pg=Math.floor(at/PAGE_SIZE)+1;if(pg!==state.page){state.page=pg;saveState();}}
+    }
+    if(state.page>totalPages)state.page=totalPages;
+    if(state.page<1)state.page=1;
+    var start=(state.page-1)*PAGE_SIZE;
+    var slice=shown.slice(start,start+PAGE_SIZE);
+    /* 链关系按全量命中分组（不受当前筛选影响），保证单链/多链标注稳定 */
+    var relGroups={};
+    ROWS.forEach(function(r){var k=chainKey(r);(relGroups[k]=relGroups[k]||[]).push(r);});
+    /* v7.93e：pc_group → 桶内链数（单链/多链·无共振的文案依据） */
+    pcSizes={};
+    ROWS.forEach(function(r){if(r.pc_group)pcSizes[r.pc_group]=(pcSizes[r.pc_group]||0)+1;});
+    tb.innerHTML='';
+    empty.style.display=shown.length?'none':'block';
+    tbl.style.display=shown.length?'':'none';
+    slice.forEach(function(r,i){
+      var up=r.up===true;
+      var rel=relView(r,relGroups[chainKey(r)]||[r]);
+      var more=moreByCode[r.code||'']||0;
+      var tr=document.createElement('tr');
+      tr.setAttribute('data-code',r.code||'');
+      if(r.stale){tr.className='stale';}
+      var staleTag=r.stale?'<span class="stale-tag" title="末根 '+esc(r.last_date||'—')+'：停牌/退市，行情未更新">停牌</span>':'';
+      tr.innerHTML=
+        '<td><div class="rk">'+(start+i+1)+'</div><div class="nm-wrap"><div class="code">'+esc(dash(r.code))+staleTag+'</div><div class="nm">'+esc(dash(r.nm))+rsLabel(r)+'</div>'+dots(r)+'</div></td>'+
+        '<td class="px">'+esc(dash(r.start_label||r.tag))+'<span class="pcbadge '+rel.cls+'">'+esc(rel.text)+'</span>'+(r.orphan_son?'<span class="pcbadge pc-orphan" title="父链终1 不成立，原起点按子链口径补偿趟重跑命中">补偿趟</span>':'')+(more?'<span class="pcbadge pc-more">另有 '+more+' 条</span>':'')+'</td>'+
+        '<td class="bt">'+buyLabel(r)+'</td>'+
+        '<td class="pct '+(up?'up':'dn')+'">'+(up?'涨':'跌')+'</td>'+
+        '<td class="px">'+esc(dash(r.win))+'</td>'+
+        '<td>'+datePriceCell(r)+'</td>'+
+        '<td style="text-align:center">'+signalBadge(r)+'</td>'+
+        '<td style="text-align:right" class="px">'+combinedCell(r)+'</td>'+
+        '<td style="text-align:right" class="px">'+esc(dash(r.dev))+'</td>'+
+        '<td style="text-align:right"><a class="mini-btn" aria-label="查看 '+esc(dash(r.code))+' 的链与共振" href="./stock-detail.html?code='+encodeURIComponent(r.code||'')+(viewTaskId?'&task='+encodeURIComponent(viewTaskId):'')+'">链/共振</a></td>';
+      tb.appendChild(tr);
+    });
+    var hitRows=ROWS.filter(hitNum),hitCodes=uniqCodes(hitRows);
+    document.getElementById('cntNum').textContent='命中 '+hitCodes+' 只 / '+hitRows.length+' 条链';
+    document.getElementById('cntForm').textContent='命中 0 只';
+    document.getElementById('cntFund').textContent='命中 0 只';
+    document.getElementById('footN').textContent=uniqCodes(shown);
+    document.getElementById('footChains').textContent='（'+chainTotal+' 条链）';
+    document.getElementById('listTag').textContent=state.num?'数字策略':'未选策略';
+    renderPager(shown.length,totalPages);
+    locateRow();
+  }
+  /* 分页条：仅命中数 > 每页数时显示 */
+  function renderPager(total,totalPages){
+    var box=document.getElementById('footPage');
+    if(box)box.style.display=total>PAGE_SIZE?'flex':'none';
+    var info=document.getElementById('pageInfo');
+    if(info)info.textContent='第 '+state.page+' / '+totalPages+' 页';
+    var prev=document.getElementById('prevPage'),next=document.getElementById('nextPage');
+    if(prev)prev.disabled=state.page<=1;
+    if(next)next.disabled=state.page>=totalPages;
+  }
+
+  /* ---------- 结果渲染 + 元信息 ---------- */
+  /* 版本串只从后端 result.engine_version 取，前端不写死；缺字段时只显示 LF6 */
+  function applyEngineMeta(result){
+    var v=(result&&result.engine_version)?String(result.engine_version).trim():'';
+    var pill=document.getElementById('pillVer');
+    if(pill)pill.textContent=v?('LF6 · '+v):'LF6';
+  }
+  function renderResult(result){
+    result=result||{};
+    applyEngineMeta(result);
+    ROWS=Array.isArray(result.hits)?result.hits:[];
+    RS_CACHE={};
+    var rejected=Array.isArray(result.rejected)?result.rejected.length:0;
+    var errors=Array.isArray(result.errors)?result.errors.length:0;
+    document.getElementById('subLine').textContent=
+      '无前视滚动扫描 · as of '+dash(result.asof)+
+      ' · 范围 '+dash(scopeText(result))+' · 复权 '+dash(result.adjust)+
+      ' · 规则 '+dash(result.rule_version)+
+      (num(result.elapsed)!==null?' · 耗时 '+result.elapsed+'s':'');
+    var wins={};ROWS.forEach(function(r){if(r.win!==undefined&&r.win!==null)wins[r.win]=1;});
+    var winTxt=Object.keys(wins).sort(function(a,b){return a-b;}).join(' / ')||'-';
+    /* 扫描窗口：优先任务 payload 的 window（后端默认 30），缺省时取命中链窗口上限，再兜底 30 */
+    var scanWin=num(taskMeta&&taskMeta.window);
+    if(scanWin===null){
+      Object.keys(wins).forEach(function(k){var n=num(Number(k));if(n!==null&&(scanWin===null||n>scanWin))scanWin=n;});
+    }
+    if(scanWin===null)scanWin=DEFAULT_WINDOW;
+    curWinShown=scanWin;
+    document.getElementById('condBox').innerHTML=
+      '<span class="mini win">窗口 <select id="winSel" aria-label="扫描窗口（交易日），改动即重跑">'+
+        winOptions(scanWin)+
+      '</select></span>'+
+      (winTxt!=='-'?'<span class="mini">命中链窗口 <b>'+esc(winTxt)+'</b></span>':'')+
+      ((result.scoring&&result.scoring.available===false&&result.scoring.pending!==true)
+        ?'<span class="mini" title="结构分不可用（本地日线快照缺失或已禁用）：综合分按数字分降级，排序退化为数字分降序">结构分未接入</span>'
+        :'')+
+      '<span class="mini">范围 <b>'+esc(dash(scopeText(result)))+'</b></span>'+
+      '<span class="mini">扫描 <b>'+esc(dash(result.total))+'</b> 只</span>';
+    document.getElementById('footExtra').textContent='· 剔除 '+rejected+' · 错误 '+errors;
+    /* 批次五 T4 / 批次六 T4：顶部「本次范围」条——board 用 board_label；watchlist 显示自选池 */
+    (function(){
+      var sb=document.getElementById('scopeBar');
+      var sc=(taskMeta&&taskMeta.scope)||scopeHint||result.scope||'';
+      var tot=(taskMeta&&num(taskMeta.total))!==null?taskMeta.total:num(result.total);
+      var scTxt='';
+      if(sc==='board')scTxt='本次范围 · '+boardName();
+      else if(sc==='watchlist')scTxt='本次范围 · 自选池';
+      else if(sc)scTxt='本次范围 · '+String(sc);
+      if(!scTxt&&tot===null){sb.style.display='none';return;}
+      sb.style.display='';
+      sb.textContent=scTxt+(tot!==null?(' '+tot+' 只'):'');
+    })();
+    if(!ROWS.length)emptyMsg.textContent='本次扫描没有命中标的';
+    /* B5 契约：基本面未接入时显示「基本面 · 未接入」，不报错、不阻塞、不占进度条（只探测一次） */
+    if(!fundDone){
+      fundDone=true;
+      fetch('/api/fundamental')
+        .then(function(r){return r.ok?r.json():null;})
+        .then(function(f){
+          var el=document.getElementById('cntFund');
+          if(el&&(!f||f.available===false))el.textContent='基本面 · 未接入';
+        })
+        .catch(function(){var el=document.getElementById('cntFund');if(el)el.textContent='基本面 · 未接入';});
+    }
+    /* B3 背景层：指数只取一次（promise 去重），失败只降级背景文案，不影响主链路 */
+    var bgBar=document.getElementById('bgBar');
+    function paintBg(){
+      var bars=INDEX_BARS||[];
+      var closes=bars.filter(function(b){return typeof b.close==='number';}).map(function(b){return b.close;});
+      var n=closes.length, chg=null;
+      if(n>20&&closes[n-21])chg=(closes[n-1]-closes[n-21])/closes[n-21]*100;
+      bgBar.textContent='背景 · 上证指数近20日 '+
+        (chg===null?'数据不足':(chg>=0?'涨 +':'跌 ')+Math.abs(chg).toFixed(2)+'%');
+    }
+    bgBar.style.display='block';
+    if(INDEX_BARS){
+      paintBg();
+    }else{
+      bgBar.textContent='背景加载中…';
+      if(!indexPromise){
+        indexPromise=fetch('/api/quote?symbol=sh.000001&source=auto&years='+INDEX_YEARS+'&frames=1d')
+          .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+          .then(function(q){
+            var bars=(q.frames&&q.frames['1d']&&q.frames['1d'].bars)||[];
+            INDEX_BARS=bars;
+            INDEX_DATES=bars.map(function(b){return String(b.date||'');});
+            INDEX_CLOSES=bars.map(function(b){return typeof b.close==='number'?b.close:null;});
+            RS_CACHE={};
+            paintBg();
+            render(); /* 指数就绪后重渲染，补行内 RS 标（不影响排序） */
+          })
+          .catch(function(){
+            INDEX_BARS=null;indexPromise=null;bgBar.textContent='背景未知（指数取数失败）';
+          });
+      }
+    }
+    render();
+  }
+
+  function showEmptyState(msg){
+    hideScoreNote();
+    ROWS=[];tb.innerHTML='';
+    tbl.style.display='none';
+    runState.style.display='none';
+    emptyMsg.textContent=msg;
+    empty.style.display='block';
+    document.getElementById('footN').textContent='0';
+    document.getElementById('footChains').textContent='';
+    document.getElementById('footExtra').textContent='';
+    document.getElementById('listTag').textContent='—';
+    document.getElementById('cntNum').textContent='命中 0 只';
+    document.getElementById('cntForm').textContent='命中 0 只';
+    document.getElementById('cntFund').textContent='命中 0 只';
+  }
+
+  /* ---------- 缓存（T5） ---------- */
+  function saveCache(result,taskId,taskScope,taskBoard,taskBoardLabel,win){
+    try{sessionStorage.setItem('screenResult',JSON.stringify({result:result,at:Date.now(),taskId:taskId||null,scope:taskScope||null,board:taskBoard||null,board_label:taskBoardLabel||null,window:num(win)}));}catch(e){}
+  }
+  function readCache(){
+    var c=null;
+    try{c=JSON.parse(sessionStorage.getItem('screenResult')||'null');}catch(e){}
+    if(c&&c.result&&typeof c.at==='number'&&(Date.now()-c.at)<10*60*1000)return c;
+    return null;
+  }
+
+  /* ---------- 任务轮询 / 取消 ---------- */
+  function stopPoll(){if(pollTimer){clearTimeout(pollTimer);pollTimer=null;}}
+  function setRunUI(st){
+    tbl.style.display='none';empty.style.display='none';runState.style.display='block';
+    var status=(st&&st.status)||'pending',pct=null;
+    var phase=(st&&st.phase)||'';
+    var skipped=!!(st&&st.update_skipped);
+    var coveredDay=(st&&st.covered_trading_day)||'';
+    var forceBtn=document.getElementById('btnForce');
+    var ringPbar=document.getElementById('ringPbar');
+    var ringPct=document.getElementById('ringPct');
+    if(st&&st.stalled){
+      forceBtn.style.display='inline-flex';
+      forceBtn.textContent='强制结束（已卡 '+(st.stalled_seconds||'')+' 秒）';
+    }else{
+      forceBtn.style.display='none';
+    }
+    if(st){
+      if(phase==='updating'&&num(st.update_done)!==null&&num(st.update_total)!==null&&st.update_total>0){
+        pct=st.update_done/st.update_total*100;
+      }else if(num(st.progress)!==null){pct=st.progress<=1?st.progress*100:st.progress;}
+      else if(num(st.processed)!==null&&num(st.total)!==null&&st.total>0){pct=st.processed/st.total*100;}
+    }
+    if(pct!==null&&isFinite(pct)){
+      pct=Math.min(100,Math.max(0,pct));
+      var deg=pct*3.6;
+      ringPbar.style.background='conic-gradient(var(--warn) '+deg+'deg,var(--surface-2) '+deg+'deg)';
+      ringPct.textContent=Math.round(pct)+'%';
+      var parts=[];
+      if(phase==='updating'){
+        parts.push(skipped?('已是最新收盘日'+(coveredDay?'（'+coveredDay+'）':'')+'，跳过更新'+(num(st.update_hold_n)>0?'（'+st.update_hold_n+' 只无最新数据，已忽略）':'')):'更新行情');
+        if(num(st.update_done)!==null&&num(st.update_total)!==null){
+          parts.push('已完成 '+st.update_done+' / 共 '+st.update_total);
+        }
+        if(!skipped&&st.update_current)parts.push('当前 '+st.update_current);
+        if(!skipped&&num(st.update_eta_sec)!==null&&st.update_eta_sec>0)parts.push('约剩 '+st.update_eta_sec+'s');
+      }else{
+        parts.push(phase==='screening'?'选股':(phase==='resolving'?'获取成分':'扫描中'));
+        // 跳过更新时 updating 阶段只存在一瞬，提示要在选股阶段继续挂着，否则看不到
+        if(skipped)parts.push('行情已是最新'+(coveredDay?'（'+coveredDay+'）':'')+(num(st.update_hold_n)>0?'，'+st.update_hold_n+' 只无最新数据已忽略':''));
+        if(num(st.processed)!==null&&num(st.total)!==null){
+          parts.push('已完成 '+st.processed+' / 共 '+st.total);
+        }
+        if(st.current_code)parts.push('当前 '+st.current_code);
+        if(num(st.eta_sec)!==null&&st.eta_sec>0)parts.push('约剩 '+st.eta_sec+'s');
+      }
+      runText.textContent=parts.join(' · ');
+    }else{
+      ringPbar.style.background='conic-gradient(var(--warn) 0deg,var(--surface-2) 0deg)';
+      ringPct.textContent='0%';
+      runText.textContent=status==='running'?(phase==='resolving'?'正在获取板块成分…':(phase==='updating'?'正在更新行情…':'正在选股…')):'排队等待中…';
+    }
+    document.getElementById('listTag').textContent='任务执行中';
+  }
+  /* 结构分补算态：pending 以 scoring.pending 为准，进度取任务态 scoring_done/total（缺失退回 partial_done） */
+  function scoringInfo(st){
+    var sc=(st&&st.result&&st.result.scoring)||{};
+    var done=num(st&&st.scoring_done),total=num(st&&st.scoring_total);
+    if(done===null)done=num(sc.partial_done);
+    var pending=(sc.pending===true)||(done!==null&&total!==null&&total>0&&done<total);
+    return {pending:pending,done:done,total:total};
+  }
+  function scoreNoteText(sc){
+    var p=(sc.done!==null&&sc.total!==null)?(' '+sc.done+'/'+sc.total):'…';
+    return '结构分补算中'+p;
+  }
+  function showScoreNote(text,color){
+    if(!scoreNote)return;
+    if(scoreNoteTimer){clearTimeout(scoreNoteTimer);scoreNoteTimer=null;}
+    if(scoreFadeTimer){clearTimeout(scoreFadeTimer);scoreFadeTimer=null;}
+    scoreNote.style.transition='';
+    scoreNote.style.opacity='1';
+    scoreNote.style.display='block';
+    scoreNote.style.color=color||'var(--warn)';
+    scoreNote.textContent=text;
+  }
+  function hideScoreNote(){
+    if(!scoreNote)return;
+    if(scoreNoteTimer){clearTimeout(scoreNoteTimer);scoreNoteTimer=null;}
+    if(scoreFadeTimer){clearTimeout(scoreFadeTimer);scoreFadeTimer=null;}
+    scoreNote.style.display='none';
+  }
+  /* 补算完成：一行提示，3 秒后淡出（只动这一行，不动列表） */
+  function showScoreDone(){
+    if(!scoreNote)return;
+    showScoreNote('结构分已更新，排序已刷新','var(--muted-fg)');
+    scoreNoteTimer=setTimeout(function(){
+      scoreNoteTimer=null;
+      scoreNote.style.transition='opacity .6s';
+      scoreNote.style.opacity='0';
+      scoreFadeTimer=setTimeout(function(){scoreNote.style.display='none';scoreFadeTimer=null;},700);
+    },3000);
+  }
+  function poll(taskId){
+    if(currentTask!==taskId){snapRendered=false;pendingRendered=false;pollLite=false;poll._fullFetch=false;}  /* 换任务：快照标志归零 */
+    currentTask=taskId;
+    var url='/api/screen/tasks/'+encodeURIComponent(taskId)+(pollLite?'?include_result=0':'');
+    fetch(url)
+      .then(function(resp){
+        if(resp.status===404){showEmptyState('任务不存在或已过期');return null;}
+        if(!resp.ok)throw new Error('HTTP '+resp.status);
+        return resp.json();
+      })
+      .then(function(st){
+        if(!st)return;
+        var sc=scoringInfo(st);
+        poll._fail=0;  /* 连上即清零，下轮异常重新计数 */
+        /* A. result 已落盘（screening 结束即写入）→ 立刻渲染，不再等 status==='done' */
+        if(st.result){
+          runState.style.display='none';   /* render() 在 runState 可见时会直接 return */
+          scopeHint=st.scope||null;
+          taskMeta={scope:st.scope||null,total:num(st.total),board:st.board||null,board_label:st.board_label||null,window:num(st.window)};
+          viewTaskId=st.task_id||taskId;
+          var renderedNow=false;
+          if(!snapRendered){
+            snapRendered=true;pendingRendered=!!sc.pending;
+            saveCache(st.result,viewTaskId,st.scope,st.board,st.board_label,st.window);
+            restoreState();
+            renderResult(st.result);
+            renderedNow=true;
+          }
+          /* B. 补算未完成：只更新顶部进度文字，继续轮询；列表不重绘。
+             已渲染过快照后切 lite 轮询，避免每 2s 重传数 MB result（补算收尾再拉一次完整）。 */
+          if(sc.pending&&st.status!=='done'){
+            showScoreNote(scoreNoteText(sc));
+            pollLite=true;
+            pollTimer=setTimeout(function(){poll(taskId);},2000);
+            return;
+          }
+          /* C. 补算完成（或同步路径直接 done）：按后端重排后的顺序整体替换一次 */
+          stopPoll();
+          pollLite=false;
+          saveCache(st.result,viewTaskId,st.scope,st.board,st.board_label,st.window);
+          restoreState();
+          if(!renderedNow)renderResult(st.result);
+          var wasPending=pendingRendered;
+          snapRendered=false;pendingRendered=false;
+          if(wasPending)showScoreDone();
+          return;
+        }
+        /* A2. lite 轮询窗口：响应已不含 result，靠顶层 scoring 计数判断何时拉最终完整结果 */
+        if(pollLite){
+          var needFinal=(st.status==='done')||(sc.total>0&&!sc.pending);
+          /* done 必须补拉一次全量（响应可能因 include_result=0 不含 result）；
+             即使 poll._fullFetch 已置位也要再拉，否则会漏进下方「done 且无 result」误判为空。 */
+          if(needFinal&&(st.status==='done'||!poll._fullFetch)){
+            poll._fullFetch=true;pollLite=false;poll(taskId);return;
+          }
+          if(sc.total>0&&sc.done!==null)showScoreNote(scoreNoteText(sc));  /* lite 下仍更新补算进度文字 */
+          if(st.status==='pending'||st.status==='running'){
+            /* 注意：这里不能调 setRunUI——它会把已渲染的结果表隐藏；
+               lite 轮询只更新补算提示并保持列表可见。 */
+            pollTimer=setTimeout(function(){poll(taskId);},2000);
+            return;
+          }
+        }
+        /* D. 兼容：非异步路径（CHANLUN_SCORING_ASYNC=0）或 result 尚未落盘的终态 */
+        if(st.status==='done'){
+          if(!st.result){
+            /* result_omitted=仅因 include_result=0 被裁掉，服务端其实有结果：补拉全量，勿误报空 */
+            if(st.result_omitted){poll._fullFetch=true;pollLite=false;poll(taskId);return;}
+            stopPoll();hideScoreNote();showEmptyState('结果为空（任务已完成）');return;
+          }
+          stopPoll();runState.style.display='none';
+          scopeHint=st.scope||null;
+          taskMeta={scope:st.scope||null,total:num(st.total),board:st.board||null,board_label:st.board_label||null,window:num(st.window)};
+          viewTaskId=st.task_id||taskId;
+          saveCache(st.result,st.task_id||taskId,st.scope,st.board,st.board_label,st.window);
+          restoreState();
+          renderResult(st.result);
+          snapRendered=false;pendingRendered=false;
+        }else if(st.status==='pending'||st.status==='running'){
+          setRunUI(st);
+          pollTimer=setTimeout(function(){poll(taskId);},2000);
+        }else if(st.status==='cancelled'){
+          stopPoll();hideScoreNote();showEmptyState('任务已取消');
+        }else{
+          stopPoll();hideScoreNote();showEmptyState('任务失败'+(st.error?'：'+st.error:''));
+        }
+      })
+      .catch(function(e){
+        /* 扫描终态后 serve.py 会重启进程回收内存，重启空窗内请求必然失败。
+           这里不立刻报错，连续重试 3 次；只有真正连不上才提示失败。 */
+        poll._fail=(poll._fail||0)+1;
+        if(poll._fail<=3){
+          showScoreNote('服务重启中，正在重连…（'+poll._fail+'/3）');
+          pollTimer=setTimeout(function(){poll(taskId);},1500);
+          return;
+        }
+        poll._fail=0;stopPoll();hideScoreNote();showEmptyState('加载失败：'+e.message);
+      });
+  }
+
+  /* ---------- 加载入口：URL task > sessionStorage > latest ---------- */
+  /* 2026-12-01：从 setup 直跳而来（autostart=1）。先显示圆环，再创建任务；
+     409 则接管正在跑的任务；失败则展示原因。 */
+  function autoStart(qs){
+    var scope=qs.get('scope')==='board'?'board':'watchlist';
+    var board=qs.get('board');
+    var win=parseInt(qs.get('window'),10)||DEFAULT_WINDOW;
+    var body=scope==='board'
+      ?{scope:'board',board:board,asof:null,window:win}
+      :{scope:'watchlist',asof:null,window:win};
+    setRunUI({status:'pending',phase:'queued',processed:0,total:0,update_done:0,update_total:0});
+    function goResultTask(tid){
+      viewTaskId=tid;
+      try{history.replaceState(null,'','./screen-result.html?task='+encodeURIComponent(tid)+'&scope='+encodeURIComponent(scope));}catch(e){}
+      poll(tid);
+    }
+    postWithRetry('/api/screen/tasks',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body)
+    }).then(function(res){
+      var json=res.json().catch(function(){return null;});
+      if(res.ok){
+        return json.then(function(data){
+          if(data&&data.task_id)goResultTask(data.task_id);
+          else showEmptyState('后端响应缺少 task_id');
+        });
+      }
+      if(res.status===409){
+        return json.then(function(b){
+          var run=parse409(b).running;
+          if(!run||!run.task_id){showEmptyState('已有扫描在跑，请稍后再试');return;}
+          var same=(scope==='board')?(run.scope==='board'&&run.board===board):(run.scope==='watchlist');
+          if(same){showToast('该范围已有任务在跑，正在展示');goResultTask(run.task_id);return;}
+          /* 跨板块：用户明确点了新板块 → 取消旧任务并新建，避免展示错板块 */
+          showToast('已切换：取消「'+esc(run.board_label||run.scope||'旧任务')+'」');
+          return postWithRetry('/api/screen/tasks/'+encodeURIComponent(run.task_id)+'/cancel',
+              {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+            .then(function(){return new Promise(function(r){setTimeout(r,300);});})
+            .then(function(){return postWithRetry('/api/screen/tasks',
+              {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});})
+            .then(function(res2){
+              var j2=res2.json().catch(function(){return null;});
+              if(res2.ok)return j2.then(function(d2){
+                if(d2&&d2.task_id)goResultTask(d2.task_id);else showEmptyState('创建失败：缺少 task_id');
+              });
+              return j2.then(function(){showEmptyState('切换失败：HTTP '+res2.status+'，请稍后重试');});
+            });
+        });
+      }
+      return json.then(function(b){
+        var d=b&&b.detail,msg='参数校验失败';
+        if(typeof d==='string')msg=d;
+        showEmptyState('创建扫描失败：'+msg+'（HTTP '+res.status+'）');
+      });
+    }).catch(function(e){showEmptyState('创建扫描失败：'+e.message);});
+  }
+
+  function boot(){
+    var qs=null;
+    try{qs=new URLSearchParams(location.search);}catch(e){}
+    var task=qs?qs.get('task'):null;
+    if(task){viewTaskId=task;poll(task);return;}
+    /* 2026-12-01：setup 页点击后立即跳到这里（autostart=1），由本页创建任务：
+       圆环先转，再 POST 拿 task_id 开始轮询，避免用户停在 setup 的「扫描中」。 */
+    if(qs&&qs.get('autostart')==='1'){autoStart(qs);return;}
+    var cached=readCache();
+    if(cached){
+      scopeHint=cached.scope||null;
+      viewTaskId=cached.taskId||null;
+      taskMeta={scope:cached.scope||null,total:num(cached.result&&cached.result.total),board:cached.board||null,board_label:cached.board_label||null,window:num(cached.window)};
+      restoreState();
+      renderResult(cached.result);
+      /* 缓存里是补算中的快照：转入轮询等补算收尾，避免停在半成品 */
+      var cs=scoringInfo({result:cached.result});
+      if(cs.pending&&cached.taskId){
+        snapRendered=true;pendingRendered=true;currentTask=cached.taskId;
+        showScoreNote(scoreNoteText(cs));
+        poll(cached.taskId);
+      }
+      return;
+    }
+    fetch('/api/screen/tasks/latest')
+      .then(function(resp){
+        if(resp.status===404){showEmptyState('暂无扫描任务');return null;}
+        if(!resp.ok)throw new Error('HTTP '+resp.status);
+        return resp.json();
+      })
+      .then(function(st){
+        if(!st)return;
+        var sc=scoringInfo(st);
+        /* result 存在就渲染：补算未完成时先出快照，再转 poll 等补算收尾 */
+        if(st.result){
+          scopeHint=st.scope||null;
+          taskMeta={scope:st.scope||null,total:num(st.total),board:st.board||null,board_label:st.board_label||null,window:num(st.window)};
+          viewTaskId=st.task_id||null;
+          saveCache(st.result,st.task_id,st.scope,st.board,st.board_label,st.window);
+          restoreState();
+          renderResult(st.result);
+          if(sc.pending&&st.task_id){
+            snapRendered=true;pendingRendered=true;currentTask=st.task_id;
+            showScoreNote(scoreNoteText(sc));
+            poll(st.task_id);
+            return;
+          }
+          snapRendered=false;pendingRendered=false;
+        }else if(st&&(st.status==='pending'||st.status==='running')&&st.task_id){
+          viewTaskId=st.task_id;
+          poll(st.task_id);
+        }else{
+          showEmptyState('暂无扫描任务');
+        }
+      })
+      .catch(function(e){showEmptyState('加载失败：'+e.message);});
+  }
+
+  /* ---------- 窗口下拉：结果页直接改窗口重跑 ---------- */
+  var WIN_CHOICES=[10,20,30,60,90];   /* 与设置页快捷块一致 */
+  function winOptions(cur){
+    var list=WIN_CHOICES.slice();
+    if(cur!==null&&list.indexOf(cur)<0)list.push(cur);   /* 非标窗口（如 15）动态补项 */
+    list.sort(function(a,b){return a-b;});
+    return list.map(function(w){
+      return '<option value="'+w+'"'+(w===cur?' selected':'')+'>'+w+'</option>';
+    }).join('');
+  }
+  /* 服务重启空窗内 POST 会直接失败：重试 3 次，期间提示正在重连 */
+  function postWithRetry(url,opts,tries){
+    tries=tries||3;
+    return fetch(url,opts).catch(function(e){
+      if(tries<=1)throw e;
+      showToast('服务重启中，正在重连…（'+(4-tries)+'/3）');
+      return new Promise(function(r){setTimeout(r,1500);}).then(function(){
+        return postWithRetry(url,opts,tries-1);
+      });
+    });
+  }
+  /* 重跑口径：范围沿用本次任务；asof 传 null 与设置页一致（取最新交易日） */
+  function rerunWithWindow(w){
+    var scope=(taskMeta&&taskMeta.scope)||scopeHint||'';
+    var board=(taskMeta&&taskMeta.board)||null;
+    if(scope!=='board'&&scope!=='watchlist'){showToast('无法识别本次范围，请回设置页重选');return;}
+    if(scope==='board'&&!board){showToast('缺少板块信息，请回设置页重选');return;}
+    var body=scope==='board'
+      ?{scope:'board',board:board,asof:null,window:w}
+      :{scope:'watchlist',asof:null,window:w};
+    var sel=document.getElementById('winSel');
+    if(sel)sel.disabled=true;
+    /* 失败（含 409）时把下拉回滚到当前结果对应的窗口，避免值与数据不一致 */
+    function restoreSel(){if(sel){sel.value=String(curWinShown);sel.disabled=false;}}
+    postWithRetry('/api/screen/tasks',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body)
+    }).then(function(res){
+      var json=res.json().catch(function(){return null;});
+      if(res.ok){
+        return json.then(function(data){
+          if(data&&data.task_id){
+            location.href='./screen-result.html?task='+encodeURIComponent(data.task_id)+'&scope='+scope;
+            return;
+          }
+          restoreSel();
+          showToast('后端响应缺少 task_id');
+        });
+      }
+      if(res.status===409){
+        return json.then(function(b){
+          var tid=parse409(b).tid;
+          restoreSel();
+          if(tid){
+            showToast('已有扫描在跑：<b>'+esc(tid)+'</b> · <a href="./screen-result.html?task='+encodeURIComponent(tid)+'" style="color:var(--accent)">跳到该任务</a>',8000);
+          }else{
+            showToast('已有扫描在跑，请稍后再试',6000);
+          }
+        });
+      }
+      return json.then(function(b){
+        var msg=(b&&b.detail)?(typeof b.detail==='string'?b.detail:JSON.stringify(b.detail)):('HTTP '+res.status);
+        restoreSel();
+        showToast('重跑失败：'+esc(msg),6000);
+      });
+    }).catch(function(e){
+      restoreSel();
+      showToast('重跑失败：'+esc(e.message),6000);
+    });
+  }
+  document.getElementById('condBox').addEventListener('change',function(ev){
+    var el=ev.target;
+    if(!el||el.id!=='winSel')return;
+    var w=parseInt(el.value,10);
+    if(isNaN(w)||w<10||w>90){showToast('窗口需在 10-90 之间');return;}
+    rerunWithWindow(w);
+  });
+
+  /* ---------- 交互 ---------- */
+  document.getElementById('btnCancel').addEventListener('click',function(){
+    if(!currentTask)return;
+    fetch('/api/screen/tasks/'+encodeURIComponent(currentTask)+'/cancel',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:'{}'
+    }).then(function(resp){
+      if(!resp.ok){
+        return resp.json().catch(function(){return null;}).then(function(d){
+          var msg=(d&&(d.detail||d.message))||('HTTP '+resp.status);
+          throw new Error(typeof msg==='string'?msg:JSON.stringify(msg));
+        });
+      }
+      return resp.json().catch(function(){return null;});
+    }).then(function(){
+      stopPoll();showEmptyState('任务已取消');
+    }).catch(function(e){
+      showToast('取消失败：'+esc(e.message));   /* 失败不停轮询、不改列表 */
+    });
+  });
+  document.getElementById('btnForce').addEventListener('click',function(){
+    if(!currentTask)return;
+    if(!window.confirm('任务疑似卡死，强制结束将释放扫描锁（旧任务结果丢弃）。确认？'))return;
+    fetch('/api/screen/tasks/'+encodeURIComponent(currentTask)+'/force-release',{method:'POST'})
+      .then(function(resp){
+        if(!resp.ok){return resp.json().then(function(d){throw new Error(d.detail||('HTTP '+resp.status));});}
+        return resp.json();
+      })
+      .then(function(st){
+        stopPoll();
+        if(st&&(st.status==='cancelled'||st.stalled)){
+          showEmptyState('已强制结束（任务 '+(st.task_id||currentTask)+'）');
+        }else{
+          showEmptyState('任务已释放');
+        }
+      })
+      .catch(function(e){showToast('强制结束失败：'+esc(e.message));});
+  });
+  document.querySelectorAll('#unionGroup .uc').forEach(function(c){
+    c.addEventListener('click',function(){
+      var k=c.dataset.k;state[k]=!state[k];
+      c.setAttribute('aria-checked',state[k]?'true':'false');
+      state.page=1;  /* 批次六 T4：筛选切换归第 1 页 */
+      saveState();
+      render();
+    });
+  });
+  document.querySelectorAll('#sortSeg button').forEach(function(b){
+    b.addEventListener('click',function(){
+      var sameCol = (b.dataset.s===state.sort);
+      if (sameCol) {
+        state.sortDir = -state.sortDir;  /* 同列：toggle 升降序 */
+      } else {
+        state.sort = b.dataset.s;
+        state.sortDir = 1;               /* 换列：默认升序 */
+      }
+      document.querySelectorAll('#sortSeg button').forEach(function(x){
+        x.classList.toggle('on', x.dataset.s===state.sort);
+        x.setAttribute('aria-selected', x.dataset.s===state.sort?'true':'false');
+        var arrow = x.querySelector('svg path');
+        if (arrow) arrow.setAttribute('d', (x.dataset.s===state.sort && state.sortDir<0)
+          ? 'M7 14l5-5 5 5'    /* ↑ 升序箭头 */
+          : 'M7 10l5 5 5-5');  /* ↓ 降序箭头（默认） */
+      });
+      state.page=1;
+      saveState();render();
+    });
+  });
+  /* APG tabs：左右方向键在排序按钮间移动并激活 */
+  (function(){
+    var tabs=Array.prototype.slice.call(document.querySelectorAll('#sortSeg button'));
+    tabs.forEach(function(tab,i){
+      tab.addEventListener('keydown',function(ev){
+        var step=ev.key==='ArrowRight'?1:(ev.key==='ArrowLeft'?-1:0);
+        if(!step)return;
+        ev.preventDefault();
+        var next=tabs[(i+step+tabs.length)%tabs.length];
+        next.focus();
+        next.click();
+      });
+    });
+  })();
+  /* 批次六 T4：分页按钮（页码持久化） */
+  document.getElementById('prevPage').addEventListener('click',function(){
+    if(state.page<=1)return;
+    state.page-=1;saveState();render();
+  });
+  document.getElementById('nextPage').addEventListener('click',function(){
+    var totalPages=Math.max(1,Math.ceil(dedupeCodes(cur()).length/PAGE_SIZE));
+    if(state.page>=totalPages)return;
+    state.page+=1;saveState();render();
+  });
+  var toast=document.getElementById('toast'),tt=document.getElementById('toastText'),timer;
+  function showToast(msg,ms){tt.innerHTML=msg;toast.classList.add('show');clearTimeout(timer);timer=setTimeout(function(){toast.classList.remove('show');},ms||2600);}
+
+  tbl.style.display='none';
+  boot();
+})();
+</script>
+</body>
+</html>

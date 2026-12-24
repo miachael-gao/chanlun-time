@@ -1,142 +1,173 @@
 [中文版 / Chinese](./README.md)
 
-# chanlun-trading-system · Chanlun Analysis Skill
+# chanlun-time
 
-> ⚠️ **Disclaimer: for technical research & study only; NOT investment advice; no buy/sell signals; no return guarantee.** Chanlun has subjectivity and failure risk. You are responsible for your own gains and losses.
+> Chanlun structure plus time-cycle resonance, as a local research workbench.
 
-This project turns the technical analysis system of **Chanlun (缠中说禅 / Chan theory)** into a **Skill** that can be loaded directly into an AI Agent. When an AI helps you review the trend of A-shares, Hong Kong stocks, ETFs, indices, or futures, this Skill forces it to **define the level first, identify the structure first, and write the invalidation point first**, instead of blurting out a "must-rise buy point."
+This repository is derived from [chanlun-trading-system](https://github.com/noahnan-max/chanlun-trading-system). It keeps the original Chanlun structure engine and visual workbench, and adds time-cycle resonance (the digital layer), free quote sources, watchlist scanning, and task-based screening. Since 2026-12-24 all code, including what used to live in `private_ext/`, is public in this repository.
 
-## What This Skill Actually Does
+> ⚠️ **For technical research and study only. Not investment advice. No buy/sell instructions. No return guarantee.** Chanlun has subjectivity and failure risk. You are responsible for your own gains and losses.
 
-| It is not | It is |
+## What is inside
+
+| Module | Entry point | Notes |
+|---|---|---|
+| Structure engine | `src/chanlun_visual/engine.py` | inclusion → fractal → stroke → segment → center → divergence → candidate buy/sell points; every object carries confirmation time, availability time, definition mode, and approximation loss |
+| Digital layer | `src/chanlun_visual/digital_api.py`, `private_ext/p21_engine/` | six-direction cycle anchoring, anchor-1 and anchor-2, six-way angle and `dev` tolerance, five gates, resonance points |
+| Visual workbench | `src/chanlun_visual/static/`, `ui/` | K-line annotations, layer toggles, point-in-time replay, `execution_allowed=false` locked globally |
+| Quotes | `src/chanlun_visual/providers.py` | Baostock (long history), Tencent (intraday), Eastmoney MCP (credit based), unadjusted by default |
+| Screening | `private_ext/screener_v792.py`, `src/chanlun_visual/public_screener.py` | two separate rule sets: v7.92 and public-structure-1 |
+| Scan tasks | `private_ext/screen_tasks.py`, `market_scope.py` | asynchronous batch runs by scope, board and window, with result cache and cross-day endpoint reuse |
+| Pages | `src/chanlun_visual/static/pages/` | home, stock detail, digital view, result page (prebuilt static assets) |
+
+## Development history
+
+Written in the order things actually happened, including the parts that broke.
+
+### 1. Fix the structure contract before discussing signals
+
+The upstream already had a structure pipeline. The first job here was pinning the contract: every fractal, stroke, segment, center and divergence object carries **confirmation time** and **availability time**, plus an explicit **definition mode** (strict or research_proxy) and its **approximation loss**. Any later change then has to answer two questions: at which bar does the conclusion actually become usable, and how far does it deviate from the original definition.
+
+The structure layer is split by responsibility. `structure_parent.py` only assembles parent facts (segment-level center sequence, segment-level divergence points, stroke-level divergence tiers) and makes no judgement. `structure_score.py` only scores (nested levels 45, divergence 35, buy/sell point 20) and never vetoes or ranks. `signal_tiers.py` is the single source of truth for buy/sell point tiers (strict, weak, none), so modules are not allowed to keep private copies. The data quality gate `DataQualityError` sits at the front: missing data is rejected instead of being padded with broken bars.
+
+### 2. Reconcile stroke by stroke with the formula and the DLL
+
+Internal self-consistency in Python is not verification. The method used here is to re-implement the formulas actually used on the trading terminal as testable Python functions: `p21_engine/sim_fml_v792.py` (v7.92 formula replica), `chan_bi_fml.py` (strokes), `fml_segshadow.py` (segment shadow), `struct_pool.py` (endpoint pool). The same bars are fed to both the formula replica and the workbench engine, then strokes, segments and endpoints are compared one by one. Any mismatch is located to a specific bar index and classified as an implementation difference or a definition difference.
+
+The same comparison discipline was later applied to the DLL side: stroke sequences exported from the terminal DLL were checked against workbench strokes, mismatches listed per stroke and attributed to inclusion handling, high/low preference, or old-versus-new stroke definition. The baseline set grows with every definition upgrade, so a fix in one place cannot silently shift results elsewhere.
+
+### 3. Unify quotes, decide the adjustment basis first
+
+Screening results are sensitive to price adjustment. The basis here is fixed to **unadjusted by default**, matching historical v7.92 results; forward adjustment is used only when the caller asks for it explicitly. Quote adapters are unified: Baostock for long daily history and 5/15/30/60 minute bars, Tencent public quotes for roughly six years of daily data and 60/30/5 minute bars with no key, Eastmoney MCP on a credit basis with automatic fallback when quota runs out. Every response carries a `source` field stating the source actually used, with no silent substitution.
+
+### 4. Three rounds of workbench iteration
+
+Frontend work went in three rounds. The first built the K-line canvas and layer toggles. The second added point-in-time replay and early rendering (skeleton first, data second, so long tasks do not show a blank page). The third was review and repair: annotation misalignment, empty states, mobile layout. All pages share one hard line: `execution_allowed=false`. The UI has no order entry, connects to no broker, and uploads no user data.
+
+### 5. Digital layer: from shape to time window
+
+The digital layer answers a different question: within which time window does a given structure still hold. `p21_engine` is split by responsibility: `lf6_core.py` for six-direction cycle math, `time_contract.py` for the time axis and availability, `num_evid.py` for the numeric evidence chain, `nest_detect.py` for nested ranges, `bs_points.py` for candidate buy/sell points. Every decision carries a tolerance and a gate: six-way angle deviation is limited per chain, the five gates are checked one by one, and if any of them fails the whole signal is voided or marked expired. There is no partial pass.
+
+The layer has its own entry (`digital_api.py`) and contract (`digital_contract.py`) so the frontend and backend parse the same fixed field set.
+
+### 6. Screening as tasks
+
+Screening started as a synchronous endpoint, and a few thousand symbols in one request would time out. It became task based: `screen_tasks.py` creates tasks and owns state transitions, `market_scope.py` resolves symbols by market and board (Shanghai A, Shenzhen A, ChiNext, STAR, former SME), `ranking_pool.py` and `resonance.py` handle ranking and resonance merging. Caching has three layers: `struct_cache.py` for structure layers, `screen_fast_cache.py` for the fast path, `screen_result_cache.py` for whole batches, with cross-day reuse of endpoint pools so history is not recomputed every day.
+
+One real defect is recorded here for the record: with a single-symbol pool, `scan_stream` skipped the multiprocess branch while `workers` stayed at its default of 4, and the single-process loop is gated on `workers <= 1`. The loop therefore iterated an empty list and returned zero rows silently, which looks exactly like "nothing hit today". The fix resets `workers` to 1 in the `else` branch and adds an offline regression test that locks the path.
+
+### 7. Going public
+
+On 2026-12-24 the decision was to publish everything: `private_ext/` moved into the repository in full, paths were rewritten to relative paths or environment variables, and no accounts, keys or machine-specific directories ship with it. The license changed to Business Source License 1.1, which permits research, evaluation, testing and non-production use, and requires a written license for production or commercial use. Publishing an algorithm cannot be undone, so commercial protection now sits in the distribution form (private wheels, DLL registration codes and trial periods), not in keeping source hidden.
+
+## Quick start
+
+```bash
+git clone https://github.com/miachael-gao/chanlun-time.git
+cd chanlun-time
+pip install -e .
+chanlun-visual doctor --json      # environment self-check
+chanlun-visual                    # starts the workbench on 127.0.0.1:8791
+```
+
+Open <http://127.0.0.1:8791>. You can also run the API directly:
+
+```bash
+uvicorn chanlun_visual.api:app --host 127.0.0.1 --port 8791
+```
+
+The quote cache defaults to `data/` inside the repository; `CHANLUN_DATA_DIR` points it elsewhere. Without a local quote cache you can still exercise the generic Chanlun analysis with CSV input or the bundled sample.
+
+## Quote sources
+
+| Source | Cost | Adjustment | Daily history | Intraday | Notes |
+|---|---|---|---|---|---|
+| Baostock | free | forward / none | from 2005 | 5/15/30/60 min | default; 5-minute bars are fetched day by day and are slow |
+| Tencent public | free | forward / none | about 6 years, pageable by year | 60/30/5 min | no key required |
+| Eastmoney MCP | credits | forward | long | unsupported | requires `EM_API_KEY`, falls back automatically when quota runs out |
+
+Basis: **unadjusted by default**, consistent with v7.92 screening. `/api/quote?source=baostock|tencent|eastmoney` selects a source explicitly, and the response `source` field reports what was actually used.
+
+## Two screening rule sets
+
+On startup the service tries to load `private_ext/`: first from `CHANLUN_PRIVATE_EXT`, then from `private_ext/` in the repository root. This repository contains that directory, so v7.92 is the default.
+
+| Rule set | Loaded when | Engine id | Criteria |
+|---|---|---|---|
+| v7.92 | `private_ext/screener_v792.py` imports | `v7.92` | structure layers + digital layer + three buy/sell point classes + nested ranges, full chain |
+| public-structure-1 | fallback when the private layer is missing | `public-structure-1` | public structure layers only: center breakout, segment turn, divergence, union of the three |
+
+The two rule sets use **different criteria and are not reconcilable**. A symbol hitting on one side and not the other is normal, not a bug; the `engine_version` field tells you which one produced the result. The public fallback is [public_screener.py](src/chanlun_visual/public_screener.py), and its header states the three criteria and the disclosure.
+
+## Layout
+
+```
+chanlun-time/
+├── src/chanlun_visual/
+│   ├── engine.py            # structure pipeline + data quality gate
+│   ├── structure_parent.py  # parent fact assembly
+│   ├── structure_score.py   # structure score (research proxy)
+│   ├── signal_tiers.py      # buy/sell point tiers, single source of truth
+│   ├── digital_api.py       # digital layer forwarder (returns None when private code is absent)
+│   ├── digital_contract.py  # digital layer field contract
+│   ├── public_screener.py   # public rule set, used when the private layer is absent
+│   ├── providers.py         # Baostock / Tencent / Eastmoney adapters
+│   ├── resonance.py         # multi-level alignment
+│   ├── ranking_pool.py      # candidate ranking pool
+│   ├── api.py               # FastAPI service
+│   ├── private_loader.py    # private extension loader
+│   └── static/              # prebuilt frontend assets
+├── private_ext/
+│   ├── p21/                 # digital layer integration
+│   ├── p21_engine/          # digital algorithms (cycles, nesting, buy/sell points)
+│   ├── v793_audit/          # definition audit scripts
+│   ├── screener_v792.py     # v7.92 screener
+│   ├── screen_tasks.py      # scan tasks
+│   └── market_scope.py      # market and board symbol resolution
+├── ui/                      # React + TypeScript + ECharts source
+├── references/              # Chanlun rules, loaded on demand
+├── tests/                   # data gates, no-future, public rule set, API
+└── SKILL.md                 # AI Skill rules entry
+```
+
+## Tests
+
+```powershell
+$env:PYTHONPATH="<repo>\src"
+python -m pytest tests -q
+```
+
+Results after the most recent change:
+
+| Item | Result |
 |---|---|
-| ❌ A "must-rise signal" machine | ✅ A disciplined analysis workflow |
-| ❌ Calling buy whenever an indicator crosses upward | ✅ Requiring the full chain of inclusion → fractal (fenxing / 分型) → stroke/pen (bi / 笔) → segment (xianduan / 线段) → center (zhongshu / 中枢) → divergence (beichi / 背驰) → buy/sell point before drawing a conclusion |
-| ❌ Treating every breakout as a 3rd-class buy point | ✅ Recognizing a 3rd-class buy only after the center departure, pullback, and non-return are all explicitly named |
-| ❌ Pretending to understand every chart | ✅ Downgrading to "observe" when data is insufficient, while explaining the approximation loss |
+| `tests/test_public_screener.py` + `test_api.py` + `test_digital_contract.py` | all green |
+| 300-symbol watchlist, v7.92, single as-of date | total 300, hits 152, stocks_hit 104, resonance_points 94, buy_type_available 74, errors 5 |
+| Response fields from the same task | `rule_version=v7.92`, `scope=watchlist`, `combined_score` populated |
+| `/api/health`, `/` (SPA shell) | 200 |
 
-The core is an **Audit Gate**: level gate → structure gate → type gate → comparison gate → buy/sell-point gate → trigger gate → risk gate → downgrade gate. If any step is missing, the output is automatically downgraded from "confirmed buy" to "observe."
+`errors=5` counts symbols whose data fetch failed. The task keeps going and reports the count instead of aborting the batch.
 
-Chanlun's three classes of trade locations are referred to as **1st/2nd/3rd-class buy/sell points (三类买卖点)**. They are research labels for structural analysis only, not buy/sell signals or investment instructions.
+## Relation to upstream
 
-## Installation
+- Structure engine, rule documents and the workbench skeleton come from chanlun-trading-system
+- The structural-analysis layer (inclusion / fractal / stroke / segment / center / divergence / buy-sell points) builds on the MIT-licensed chan.py implementation; see `NOTICE`
+- Added here: time-cycle resonance, free quote adapters with an unadjusted basis, task-based screening with three cache layers, and the public fallback screener
+- Upstream updates can be merged with `git pull upstream main`
 
-### 1. Run the visual workbench
+## License
 
-After installing [`uv`](https://docs.astral.sh/uv/getting-started/installation/), run the pinned release without modifying an existing Python environment:
+Released under the **Business Source License 1.1 (BSL 1.1)**; full text in `LICENSE`.
 
-```bash
-uvx --from "git+https://github.com/noahnan-max/chanlun-trading-system.git@v0.1.1" chanlun-visual
-```
+- Permitted: copying, modifying, creating derivative works, redistribution, and non-production use for research, evaluation, testing and development.
+- Requires a license: any production or commercial use needs a separate written commercial license.
+- Change Date: 2030-12-24, after which this repository is licensed under Apache License 2.0.
+- Exception: portions derived from chan.py (MIT, Copyright (c) 2022 Memos) remain under MIT and are not restricted by BSL 1.1; see `NOTICE`.
 
-For a persistent installation:
+BSL 1.1 is not an OSI-approved open source license; it is a source-available license. Code already published will not be withdrawn. Commercial protection moves to the distribution form: private wheel channel, DLL registration codes and trial periods.
 
-```bash
-uv tool install "git+https://github.com/noahnan-max/chanlun-trading-system.git@v0.1.1"
-chanlun-visual doctor --json
-chanlun-visual
-```
+## Security and data boundaries
 
-These remote commands require the GitHub `v0.1.1` tag to exist. Before it is published, use the local development path below. The public-quote adapter is optional; the bundled demo and CSV workflow do not need it:
-
-```bash
-uv tool install --with yfinance "git+https://github.com/noahnan-max/chanlun-trading-system.git@v0.1.1"
-```
-
-### 2. Install the AI Skill
-
-Codex/OpenAI users can ask `$skill-installer` to install `chanlun-trading-system` from this repository. Alternatively, download `chanlun-trading-system-skill.zip` from a GitHub Release and run:
-
-```bash
-mkdir -p "$HOME/.agents/skills"
-unzip chanlun-trading-system-skill.zip -d "$HOME/.agents/skills"
-```
-
-Tencent SkillHub uses `chanlun-trading-system-skillhub.zip` from the same Release. It differs only by the distribution metadata required by SkillHub; the rules and helper script remain identical.
-
-The Skill and the visual runtime are separate install units. The Skill supports governed text analysis by itself; interactive charts also require `chanlun-visual`. The Skill checks `doctor` first and never installs software silently.
-
-**Claude Code** can extract the same Skill archive under `~/.claude/skills/`. For a local clone:
-
-```bash
-git clone https://github.com/noahnan-max/chanlun-trading-system.git
-cp -r chanlun-trading-system ~/.claude/skills/
-# Start a new session and ask:
-# "Use Chanlun to help me review the daily trend of XXXX"
-# The Skill should be triggered automatically.
-```
-
-Other agents and local models can load `SKILL.md` as a system prompt and read only the relevant `references/*.md` files.
-
-**Any AI / no coding required**: open **`缠论Skill_完整版_通用AI.md`**. It is the most detailed Chinese general-purpose version, including the scheduling protocol and practical examples, and is suitable for DeepSeek, Doubao, Kimi, Yuanbao, Qwen, ChatGPT, Claude, and other AIs. Copy the whole file into the chat box and start with:
-
-> "Analyze the trend of [symbol] according to this rule set. Define the level first, identify the structure first, write the invalidation point first, and do not give me direct buy/sell advice."
-
-## Visual Research Workbench (v0.1)
-
-The repository also includes a local-first interactive workbench. It annotates OHLCV data with fractals, strokes, a segment proxy, centers, divergence evidence, and candidate structural locations. Every object exposes its confirmation/availability time, definition mode, and approximation loss.
-
-![Desktop concept for the visual workbench](./docs/design/chanlun-workbench-desktop-concept.png)
-
-> This is an interaction concept using synthetic data, not a live-market screenshot. [View the mobile concept](./docs/design/chanlun-workbench-mobile-concept.png).
-
-### 3. Local development install
-
-```bash
-git clone https://github.com/noahnan-max/chanlun-trading-system.git
-cd chanlun-trading-system
-uv sync --all-extras
-uv run chanlun-visual doctor --json
-uv run chanlun-visual
-```
-
-Open `http://127.0.0.1:8791`. The bundled synthetic demo works offline. CSV input requires `date,open,high,low,close`; `volume` is optional. `uv sync --all-extras` includes the optional public-quote convenience adapter; use `uv sync --extra dev` for an offline-focused development environment.
-
-The app creates no account, uploads no data, connects to no broker, and executes no orders. The current segment/center/divergence implementation is a `research_proxy`, not a strict original-text equivalent. See [`references/visual-workbench.md`](./references/visual-workbench.md).
-
-## Directory Structure
-
-```text
-chanlun-trading-system/
-├── SKILL.md            # Main file: rules + audit gate + workflow + output template
-├── agents/openai.yaml  # OpenAI/Codex Skill metadata
-├── scripts/            # Read-only Skill checker and launcher
-├── src/chanlun_visual/ # Local engine/API and built frontend
-├── ui/                 # React/Astryx/ECharts source
-├── tests/              # Data gates, no-future, and API tests
-├── tools/              # Skill archive and release-version checks
-├── .github/workflows/  # CI and reviewable Release draft
-└── references/         # Details loaded on demand (13 articles)
-    ├── concepts.md             # Definitions / source hierarchy / terminology / state taxonomy
-    ├── strict-original-system.md  # Original-text audit gate / downgrade matrix
-    ├── structure-engine.md     # Inclusion / fractal / stroke / segment / center
-    ├── buy-sell-playbooks.md   # Workflows for 1st/2nd/3rd-class buy/sell points
-    ├── multi-level-recursion.md   # Nested levels / small-turns-large / same-level decomposition
-    ├── filters.md              # MACD / RSI / moving averages / chips / sector
-    ├── volume-turnover-money.md   # Volume / turnover / money-flow matching
-    ├── invalidation-risk.md    # Failure modes / stop loss / position sizing
-    ├── backtest-proxies.md     # Chanlun → reproducible proxy rules
-    ├── empirical-evidence.md   # Large-sample backtest hard numbers / risk-control, not stock-picking
-    ├── visual-reading.md       # Chart reading (screenshots / book figures)
-    ├── visual-workbench.md     # Installation / CSV / layers / data contract
-    └── self-test-cases.md      # Common false positives / review checklist
-```
-
-## Design Principles
-
-1. **Structure before indicators**: indicators only adjust confidence and position sizing; they never define buy/sell points.
-2. **Honesty before polish**: strict original definitions and testable proxies must be labeled separately and never mixed together.
-3. **Invalidation before return**: first write "under what conditions I am wrong," then discuss possible profit.
-4. **Wait rather than gamble**: when the structure is unclear, output "observe."
-
-## Sources and License
-
-- The Chanlun technical analysis system was originally created by **Chan Zhong Shuo Chan (缠中说禅)**. This Skill is an operational organization and research commentary based on that publicly available theory, intended for study and exchange.
-- This repository is released under the **Business Source License 1.1 (BSL 1.1)**; see `LICENSE` for the full text. Non-production use for research, evaluation, testing, and development is permitted. Any production or commercial use requires a separate written commercial license from the Licensor. On 2030-12-24 (Change Date) the license converts to Apache License 2.0.
-- Portions derived from **chan.py** remain under the **MIT License** (Copyright (c) 2022 Memos) and are not restricted by BSL 1.1; see `NOTICE`.
-- BSL 1.1 is not an OSI-approved open source license; it is a source-available license.
-- For redistribution or derivative sharing, please keep the source acknowledgment and disclaimer.
-
-## Contributing
-
-Contributions are welcome: more accurate concept corrections, new false-positive cases, backtest proxy rules, and chart-reading examples. When submitting a PR, keep the baseline of "research framing, no stock tips."
+- No quote accounts, API keys or machine-specific absolute paths are shipped; the Eastmoney key is read from `EM_API_KEY`
+- The service binds to 127.0.0.1 by default, exposes nothing publicly, collects no user data and places no orders
+- Scan results and quote caches are written to `data/`, which is excluded in `.gitignore`

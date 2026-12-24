@@ -10,6 +10,7 @@ ui/*.tsbuildinfo
 ui/vite.config.js
 ui/vite.config.d.ts
 data/screen_cache/
+data/analysis_cache/
+data/market.db
 data/watchlist.json
-private_ext/
 *.log

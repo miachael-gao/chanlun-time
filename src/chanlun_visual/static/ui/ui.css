@@ -1,0 +1,74 @@
+/* 六方周期前端公共 UI 基线（2026-12-04）
+   作用：三个静态页 + 工作台共用同一套颜色/间距/焦点/动效口径。
+   注意：本文件必须先于各页内联 <style> 引入，页面样式可覆盖这里。 */
+:root{
+  /* 背景 / 表面 */
+  --ui-bg:#020617;
+  --ui-surface:#0E1223;
+  --ui-surface-2:#141a2e;
+  --ui-primary:#0F172A;
+  --ui-secondary:#1E293B;
+  /* 边框 */
+  --ui-border:#334155;
+  --ui-border-soft:#232c42;
+  /* 前景 */
+  --ui-fg:#F8FAFC;
+  --ui-fg-2:#CBD5E1;
+  --ui-muted-fg:#94A3B8;
+  --ui-faint:#64748B;
+  /* 语义 */
+  --ui-accent:#38BDF8;
+  --ui-accent-strong:#0EA5E9;
+  --ui-up:#f05050;     /* A 股红涨 */
+  --ui-down:#5ed4ad;   /* 绿跌 */
+  --ui-warn:#F59E0B;
+  --ui-danger:#EF4444;
+  --ui-ok:#22C55E;
+  /* 间距（8 的倍数）／圆角／动效 */
+  --ui-space-1:8px;
+  --ui-space-2:12px;
+  --ui-space-3:16px;
+  --ui-space-4:24px;
+  --ui-space-5:32px;
+  --ui-radius:14px;
+  --ui-radius-sm:8px;
+  --ui-dur:180ms;
+  --ui-mono:'Fira Code', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --ui-sans:'Fira Sans', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* 可见焦点：键盘可用性基线 */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible{
+  outline:2px solid var(--ui-accent);
+  outline-offset:2px;
+}
+/* 线性 SVG 图标统一尺寸基线（页面可覆盖） */
+.ui-ico{width:16px;height:16px;flex:none}
+
+/* 共享顶栏结构（可渐进替换页内 .topbar；不改现有 class） */
+.ui-topbar{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.ui-back{display:inline-flex;align-items:center;gap:7px;background:var(--ui-secondary);color:var(--ui-fg-2);
+  border:1px solid var(--ui-border);border-radius:var(--ui-radius-sm);padding:9px 14px;font-size:13px;
+  font-weight:500;text-decoration:none;transition:background var(--ui-dur),color var(--ui-dur),border-color var(--ui-dur)}
+.ui-back:hover{background:var(--ui-surface-2);color:var(--ui-fg)}
+.ui-crumb{font-size:13px;color:var(--ui-faint);display:flex;align-items:center;gap:8px}
+.ui-crumb a{color:inherit;text-decoration:none}
+.ui-crumb a:hover{color:var(--ui-fg-2)}
+.ui-crumb .sep{opacity:.5}
+.ui-spacer{flex:1}
+.ui-pill{font-family:var(--ui-mono);font-size:11px;color:var(--ui-muted-fg);
+  border:1px solid var(--ui-border);border-radius:999px;padding:5px 12px;background:var(--ui-surface)}
+
+/* 共享卡片与按钮基线（页面已有同名视觉时以页面为准） */
+.ui-card{background:linear-gradient(180deg,var(--ui-surface),#0b1020);border:1px solid var(--ui-border-soft);
+  border-radius:var(--ui-radius);overflow:hidden}
+.ui-btn{font-family:var(--ui-sans);font-size:13px;border-radius:var(--ui-radius-sm);cursor:pointer;
+  border:1px solid var(--ui-border);background:var(--ui-secondary);color:var(--ui-fg-2);
+  padding:8px 14px;transition:background var(--ui-dur),color var(--ui-dur),border-color var(--ui-dur)}
+.ui-btn:hover{background:var(--ui-surface-2);color:var(--ui-fg)}
+.ui-btn[disabled]{opacity:.5;cursor:not-allowed}
+
+/* 动效减弱：全局静态 */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}

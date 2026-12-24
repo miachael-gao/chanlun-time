@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>选股条件设置 · 六方周期选股终端</title>
+<link rel="stylesheet" href="/fonts/fira.css">
+<link rel="stylesheet" href="/ui/ui.css">
+<style>
+  /* 2026-12-01：移除 Google Fonts 外网 @import，避免受限网络下阻塞首屏渲染。 */
+
+  :root{
+    --bg:#020617;
+    --surface:#0E1223;
+    --surface-2:#141a2e;
+    --primary:#0F172A;
+    --secondary:#1E293B;
+    --muted:#1A1E2F;
+    --border:#334155;
+    --border-soft:#232c42;
+    --fg:#F8FAFC;
+    --fg-2:#CBD5E1;
+    --muted-fg:#94A3B8;
+    --faint:#64748B;
+    --accent:#38BDF8;          /* 信任青蓝：交互主色，避免与 A 股红绿语义冲突 */
+    --accent-strong:#0EA5E9;
+    --accent-soft:rgba(56,189,248,.12);
+    --accent-border:rgba(56,189,248,.45);
+    --up:#f05050;             /* A 股红涨 */
+    --down:#5ed4ad;           /* A 股绿跌 */
+    --warn:#F59E0B;
+    --hover-bg:#273449;
+    --hover-border:#475569;
+    --hover-bg-2:#18203a;
+    --radius:14px;
+    --radius-sm:9px;
+    --mono:'Fira Code',ui-monospace,SFMono-Regular,Consolas,'Courier New',monospace;
+    --sans:'Fira Sans','PingFang SC','Microsoft YaHei',system-ui,-apple-system,'Segoe UI',sans-serif;
+    --shadow:0 18px 50px -18px rgba(0,0,0,.7);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:var(--sans);
+    background:
+      radial-gradient(1100px 500px at 80% -10%, rgba(56,189,248,.08), transparent 60%),
+      radial-gradient(900px 480px at -10% 110%, rgba(34,197,94,.05), transparent 60%),
+      var(--bg);
+    color:var(--fg);
+    -webkit-font-smoothing:antialiased;
+    line-height:1.5;
+    padding:28px 22px 40px;
+  }
+  .wrap{max-width:1180px;margin:0 auto}
+
+  /* ---------- 顶部：层级 / 面包屑 ---------- */
+  .topbar{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+  .back{
+    display:inline-flex;align-items:center;gap:7px;
+    background:var(--secondary);color:var(--fg-2);
+    border:1px solid var(--border);border-radius:10px;
+    padding:9px 14px;font-family:var(--sans);font-size:13.5px;font-weight:500;
+    cursor:pointer;transition:.2s;
+  }
+  .back:hover{background:var(--hover-bg);color:var(--fg);border-color:var(--hover-border)}
+  .back svg{width:16px;height:16px}
+  a.back{text-decoration:none}
+  .crumb a{color:inherit;text-decoration:none;transition:.18s}
+  .crumb a:hover{color:var(--fg-2)}
+  .crumb{font-size:13px;color:var(--faint);display:flex;align-items:center;gap:8px}
+  .crumb b{color:var(--fg-2);font-weight:500}
+  .crumb .sep{opacity:.5}
+  .crumb .cur{color:var(--accent);font-weight:600}
+  .top-spacer{flex:1}
+  .pill-ver{
+    font-family:var(--mono);font-size:11.5px;color:var(--muted-fg);
+    border:1px solid var(--border);border-radius:999px;padding:5px 12px;background:var(--surface);
+  }
+
+  .page-head{margin-bottom:22px}
+  h1{font-size:23px;font-weight:700;letter-spacing:.2px;display:flex;align-items:center;gap:11px}
+  h1 .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  .sub{color:var(--muted-fg);font-size:13.5px;margin-top:6px}
+
+  /* ---------- 两栏布局 ---------- */
+  .layout{display:grid;grid-template-columns:1fr 330px;gap:20px;align-items:start}
+  @media(max-width:980px){.layout{grid-template-columns:1fr}}
+
+  .card{
+    background:linear-gradient(180deg,var(--surface),#0b1020);
+    border:1px solid var(--border-soft);
+    border-radius:var(--radius);
+    box-shadow:var(--shadow);
+    overflow:hidden;
+  }
+  .section-head{
+    display:flex;align-items:center;gap:11px;
+    padding:16px 20px;border-bottom:1px solid var(--border-soft);
+    background:linear-gradient(180deg,rgba(255,255,255,.02),transparent);
+  }
+  .section-head .idx{
+    width:26px;height:26px;border-radius:8px;flex:none;
+    display:grid;place-items:center;
+    background:var(--accent-soft);border:1px solid var(--accent-border);
+    color:var(--accent);font-family:var(--mono);font-size:13px;font-weight:600;
+  }
+  .section-head h2{font-size:15.5px;font-weight:600}
+  .section-head .tag{
+    margin-left:auto;font-size:11px;color:var(--faint);
+    border:1px solid var(--border);border-radius:6px;padding:3px 8px;font-family:var(--mono);
+  }
+  .section-body{padding:18px 20px 20px}
+
+  .block + .block{margin-top:22px}
+  .label{font-size:13px;font-weight:600;color:var(--fg-2);margin-bottom:11px;display:flex;align-items:center;gap:8px}
+  .label .req{color:var(--accent)}
+  .hint{font-size:12px;color:var(--faint);font-weight:400}
+
+  /* ---------- 策略卡片（单选） ---------- */
+  .strategy-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media(max-width:620px){.strategy-grid{grid-template-columns:1fr}}
+  .strat{
+    position:relative;text-align:left;cursor:pointer;
+    background:var(--surface-2);border:1.5px solid var(--border);
+    border-radius:var(--radius-sm);padding:15px 15px 14px;
+    transition:border-color .18s,background .18s,transform .12s,box-shadow .18s;
+    color:var(--fg);font-family:var(--sans);
+  }
+  .strat:hover{border-color:var(--hover-border);background:var(--hover-bg-2)}
+  .strat:active{transform:translateY(1px)}
+  .strat[aria-checked="true"]{
+    border-color:var(--accent);background:var(--accent-soft);
+    box-shadow:0 0 0 1px var(--accent), 0 10px 26px -12px rgba(56,189,248,.55);
+  }
+  .strat .ico{
+    width:38px;height:38px;border-radius:10px;display:grid;place-items:center;
+    background:var(--secondary);border:1px solid var(--border);margin-bottom:11px;
+  }
+  .strat[aria-checked="true"] .ico{background:var(--accent);border-color:var(--accent);color:#04121d}
+  .strat .ico svg{width:20px;height:20px}
+  .strat .name{font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .strat .desc{font-size:12px;color:var(--muted-fg);margin-top:5px;line-height:1.55}
+  .strat .radio{
+    position:absolute;top:14px;right:14px;width:18px;height:18px;border-radius:50%;
+    border:2px solid var(--border);display:grid;place-items:center;transition:.18s;
+  }
+  .strat[aria-checked="true"] .radio{border-color:var(--accent);background:var(--accent)}
+  .strat .radio::after{content:"";width:8px;height:8px;border-radius:50%;background:#04121d;transform:scale(0);transition:transform .16s}
+  .strat[aria-checked="true"] .radio::after{transform:scale(1)}
+  .strat:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  /* ---------- 完成窗口 ---------- */
+  .win-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  .win-input{
+    display:flex;align-items:center;gap:9px;background:var(--surface-2);
+    border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:9px 13px;
+  }
+  .win-input:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .win-input input{
+    width:64px;background:transparent;border:0;outline:0;color:var(--fg);
+    font-family:var(--mono);font-size:18px;font-weight:600;text-align:center;
+  }
+  .win-input input::-webkit-outer-spin-button,.win-input input::-webkit-inner-spin-button{-webkit-appearance:none}
+  .win-input .unit{font-size:12.5px;color:var(--muted-fg)}
+  .win-input button{
+    width:26px;height:26px;border-radius:7px;border:1px solid var(--border);
+    background:var(--secondary);color:var(--fg-2);cursor:pointer;font-size:16px;line-height:1;
+    display:grid;place-items:center;transition:.15s;font-family:var(--mono);
+  }
+  .win-input button:hover{background:var(--hover-bg);color:var(--accent);border-color:var(--accent-border)}
+  .slider{flex:1;min-width:200px;display:flex;align-items:center;gap:12px}
+  .slider input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:5px;
+    background:linear-gradient(90deg,var(--accent) 0%,var(--accent) var(--fill,26%),var(--secondary) var(--fill,26%));outline:0}
+  .slider input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;
+    background:var(--fg);border:3px solid var(--accent);cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+  .slider .min,.slider .max{font-family:var(--mono);font-size:11px;color:var(--faint)}
+  .quick{display:flex;gap:7px;flex-wrap:wrap}
+  .chip{
+    font-family:var(--mono);font-size:12.5px;padding:6px 13px;border-radius:999px;cursor:pointer;
+    background:var(--surface-2);border:1px solid var(--border);color:var(--fg-2);transition:.15s;
+  }
+  .chip:hover{border-color:var(--accent-border);color:var(--accent)}
+  .chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+
+  /* ---------- 板块（多选） ---------- */
+  .board-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+  @media(max-width:620px){.board-grid{grid-template-columns:repeat(2,1fr)}}
+  .board{
+    display:flex;align-items:center;gap:11px;cursor:pointer;text-align:left;
+    background:var(--surface-2);border:1.5px solid var(--border);border-radius:var(--radius-sm);
+    padding:13px 14px;color:var(--fg);font-family:var(--sans);transition:.18s;
+  }
+  .board:hover{border-color:var(--hover-border)}
+  .board[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent)}
+  .board[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+  .board[aria-disabled="true"]:hover{border-color:var(--border)}
+  .board:disabled{opacity:.45;cursor:not-allowed}
+  .board:disabled:hover{border-color:var(--border)}
+  .note-disabled{
+    font-size:12px;color:var(--warn);line-height:1.55;
+    background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.35);
+    border-radius:var(--radius-sm);padding:9px 12px;margin-bottom:12px;
+  }
+  .board .box{
+    width:19px;height:19px;border-radius:6px;border:2px solid var(--border);flex:none;
+    display:grid;place-items:center;transition:.16s;background:var(--secondary);
+  }
+  .board[aria-checked="true"] .box{background:var(--accent);border-color:var(--accent)}
+  .board .box svg{width:12px;height:12px;color:#04121d;opacity:0;transform:scale(.4);transition:.15s}
+  .board[aria-checked="true"] .box svg{opacity:1;transform:scale(1)}
+  .board .bmeta{display:flex;flex-direction:column;line-height:1.3}
+  .board .bname{font-size:13.5px;font-weight:600}
+  .board .bcode{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+  .board .star{margin-left:auto;font-size:10px;color:var(--accent);border:1px solid var(--accent-border);
+    padding:2px 7px;border-radius:999px;background:var(--accent-soft)}
+  /* T12 板块数量徽标（信息补全，勾选仍禁用） */
+  .board .cnt{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--accent);border:1px solid var(--accent-border);
+    padding:2px 7px;border-radius:999px;background:var(--accent-soft);white-space:nowrap}
+  .board:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  /* 批次六 T3：扫描范围 radio 单选（圆点）+ 首跑/复跑预估小字 */
+  .board[role="radio"] .box{border-radius:50%}
+  .board[role="radio"] .box svg{display:none}
+  .board[role="radio"] .box::after{content:"";width:8px;height:8px;border-radius:50%;background:#04121d;transform:scale(0);transition:transform .16s}
+  .board[role="radio"][aria-checked="true"] .box::after{transform:scale(1)}
+  .board .best{font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:3px;white-space:nowrap}
+  .board[aria-checked="true"] .best{color:var(--accent)}
+
+  /* ---------- 右侧摘要 ---------- */
+  .summary{position:sticky;top:20px}
+  .summary .section-head{padding:14px 18px}
+  .summary .section-body{padding:16px 18px}
+  .sum-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 0;border-bottom:1px dashed var(--border-soft)}
+  .sum-row:last-child{border-bottom:0}
+  .sum-k{font-size:12.5px;color:var(--muted-fg);flex:none}
+  .sum-v{font-size:13px;font-weight:600;text-align:right;color:var(--fg)}
+  .sum-v .m{font-family:var(--mono);color:var(--accent)}
+  .sum-boards{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;margin-top:2px}
+  .mini{font-family:var(--mono);font-size:10.5px;padding:2px 7px;border-radius:5px;background:var(--secondary);border:1px solid var(--border);color:var(--fg-2)}
+  .scan-count{
+    margin-top:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);
+    padding:13px 14px;display:flex;align-items:baseline;gap:8px;justify-content:center;
+  }
+  .scan-count .n{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--accent);text-shadow:0 0 14px rgba(56,189,248,.4)}
+  .scan-count .t{font-size:12px;color:var(--muted-fg)}
+
+  /* ---------- 底部操作 ---------- */
+  .actions{
+    display:flex;align-items:center;gap:12px;margin-top:22px;
+    background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--radius);
+    padding:15px 18px;box-shadow:var(--shadow);
+  }
+  .btn{
+    display:inline-flex;align-items:center;gap:8px;font-family:var(--sans);font-weight:600;
+    border-radius:10px;padding:12px 22px;font-size:14px;cursor:pointer;transition:.18s;border:1px solid var(--border);
+  }
+  .btn svg{width:16px;height:16px}
+  .btn-primary{background:linear-gradient(180deg,#38bdf8,#0ea5e9);color:#04121d;border-color:#38bdf8;box-shadow:0 10px 26px -10px rgba(56,189,248,.7)}
+  .btn-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
+  .btn-primary:disabled{opacity:.7;cursor:wait;transform:none}
+  .btn-ghost{background:var(--secondary);color:var(--fg-2)}
+  .btn-ghost:hover{background:var(--hover-bg);color:var(--fg)}
+  .actions .spacer{flex:1}
+  .actions .note{font-size:11.5px;color:var(--faint);font-family:var(--mono)}
+
+  .spinner{width:15px;height:15px;border:2px solid rgba(4,18,29,.35);border-top-color:#04121d;border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---------- toast ---------- */
+  .toast{
+    position:fixed;left:50%;bottom:34px;transform:translate(-50%,24px);opacity:0;pointer-events:none;
+    background:var(--surface);border:1px solid var(--down);border-radius:12px;padding:13px 18px;
+    box-shadow:0 18px 50px -12px rgba(0,0,0,.8);display:flex;align-items:center;gap:11px;
+    font-size:13.5px;transition:.28s cubic-bezier(.2,.8,.2,1);max-width:90vw;z-index:50;
+  }
+  .toast.show{transform:translate(-50%,0);opacity:1}
+  .toast .ic{width:26px;height:26px;border-radius:50%;background:rgba(34,197,94,.15);color:var(--down);display:grid;place-items:center;flex:none}
+  .toast .ic svg{width:16px;height:16px}
+  .toast b{font-family:var(--mono)}
+  /* 2026-11-12：toast 容器为 pointer-events:none，内部链接需单独开启，否则「跳到结果页看进度」点不动 */
+  .toast a{pointer-events:auto}
+
+  /* 键盘焦点统一描边 */
+  button:focus-visible, a:focus-visible, [role="radio"]:focus-visible, [role="checkbox"]:focus-visible,
+  .back:focus-visible, .btn-primary:focus-visible, .btn-ghost:focus-visible,
+  .strat:focus-visible, .board:focus-visible, .win-input button:focus-visible{
+    outline:2px solid var(--accent);outline-offset:2px;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none!important;animation:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 顶部层级 -->
+  <div class="topbar">
+    <a class="back" href="/">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+      返回
+    </a>
+    <div class="crumb">
+      <a href="./screen-setup.html">选股</a><span class="sep">/</span>
+      <span class="cur">条件设置</span>
+    </div>
+    <div class="top-spacer"></div>
+    <span class="pill-ver" id="pillVer">LF6</span>
+  </div>
+
+  <div class="page-head">
+    <h1><span class="dot"></span>选股条件设置</h1>
+    <div class="sub">设置选股策略、完成窗口与扫描板块，系统将在所选范围内进行无前视滚动扫描。</div>
+  </div>
+
+  <div class="layout">
+    <!-- 左侧主配置 -->
+    <div>
+
+      <!-- 区块1：选股策略 -->
+      <div class="card">
+        <div class="section-head">
+          <div class="idx">1</div>
+          <h2>选股策略</h2>
+          <span class="tag">单选</span>
+        </div>
+        <div class="section-body">
+          <div class="strategy-grid" role="radiogroup" aria-label="选股策略" id="stratGroup">
+            <button class="strat" type="button" role="radio" aria-checked="true" data-strat="数字选股策略" tabindex="0">
+              <span class="radio" aria-hidden="true"></span>
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 9h10M7 13h6"/><path d="M9 7v10M14 7v4"/><circle cx="17" cy="17" r="2.2"/></svg>
+              </span>
+              <span class="name">数字选股策略</span>
+              <span class="desc">基于六方周期 T1/T2 时间结构与 LF6 匹配的数字模型，滚动识别 B/C/A 链命中。</span>
+            </button>
+
+            <button class="strat" type="button" role="radio" aria-checked="false" data-strat="形态选股" tabindex="-1">
+              <span class="radio" aria-hidden="true"></span>
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 4 5-7 4 4"/><path d="M3 21h18"/></svg>
+              </span>
+              <span class="name">形态选股</span>
+              <span class="desc">基于缠论笔/线段、K 线组合与摆动高低点，识别底部、突破与中继形态。</span>
+            </button>
+
+            <button class="strat" type="button" role="radio" aria-checked="false" data-strat="基本面选股" tabindex="-1">
+              <span class="radio" aria-hidden="true"></span>
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>
+              </span>
+              <span class="name">基本面选股</span>
+              <span class="desc">按盈利能力、估值、成长与现金流指标，结合行业对比筛选优质标的。</span>
+            </button>
+          </div>
+
+          <!-- 完成窗口 -->
+          <div class="block" style="margin-top:20px">
+            <label class="label" for="winInput">
+              完成窗口 <span class="req">*</span>
+              <span class="hint">— 结构终2 须在该窗口内确认（交易日）</span>
+            </label>
+            <div class="win-row">
+              <div class="win-input">
+                <button type="button" id="winMinus" aria-label="减少完成窗口">−</button>
+                <input id="winInput" type="number" value="30" min="10" max="90" step="1" inputmode="numeric" aria-label="完成窗口（交易日）">
+                <span class="unit">交易日</span>
+                <button type="button" id="winPlus" aria-label="增加完成窗口">+</button>
+              </div>
+              <div class="slider">
+                <span class="min">10</span>
+                <input type="range" id="winRange" min="10" max="90" step="1" value="30" aria-label="完成窗口滑块">
+                <span class="max">90</span>
+              </div>
+            </div>
+            <div class="quick" style="margin-top:11px" id="winQuick">
+              <button type="button" class="chip" data-w="10">10</button>
+              <button type="button" class="chip" data-w="20">20</button>
+              <button type="button" class="chip on" data-w="30">30</button>
+              <button type="button" class="chip" data-w="60">60</button>
+              <button type="button" class="chip" data-w="90">90</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 区块2：选股板块（批次六 T3：自选池 / 单板块 二选一） -->
+      <div class="card" style="margin-top:18px">
+        <div class="section-head">
+          <div class="idx">2</div>
+          <h2>选股板块</h2>
+          <span class="tag">单选</span>
+        </div>
+        <div class="section-body">
+          <div class="label" style="margin-bottom:9px">扫描范围 <span class="hint">— 自选池 / 单板块 二选一</span></div>
+          <div class="note-disabled">全市场扫描依赖批量取数架构，暂不可用；当前支持自选池或单个板块。</div>
+          <div class="board-grid" id="boardGroup" role="radiogroup" aria-label="扫描范围">
+            <button class="board" type="button" role="radio" aria-checked="true" tabindex="0" data-scope="watchlist">
+              <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+              <span class="bmeta"><span class="bname">自选池</span><span class="bcode">当前已存自选</span><span class="best" data-best></span></span>
+              <span class="cnt" data-cnt>—</span>
+            </button>
+            <button class="board" type="button" role="radio" aria-checked="false" aria-disabled="true" disabled data-board="全市场" data-codes="*">
+              <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+              <span class="bmeta"><span class="bname">全市场</span><span class="bcode">全部 A 股 · 暂不可用</span></span>
+            </button>
+            <button class="board" type="button" role="radio" aria-checked="false" tabindex="-1" data-scope="board" title="板块清单估数，最终以结果页扫描总数为准" data-board="sh_a" data-codes="600/601/603/605">
+              <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+              <span class="bmeta"><span class="bname">上海 A 股</span><span class="bcode">600 / 601 / 603 / 605</span><span class="best" data-best></span></span>
+              <span class="cnt" data-cnt>—</span>
+            </button>
+            <button class="board" type="button" role="radio" aria-checked="false" tabindex="-1" data-scope="board" title="板块清单估数，最终以结果页扫描总数为准" data-board="sz_a" data-codes="000/001">
+              <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+              <span class="bmeta"><span class="bname">深圳 A 股</span><span class="bcode">000 / 001</span><span class="best" data-best></span></span>
+              <span class="cnt" data-cnt>—</span>
+            </button>
+            <button class="board" type="button" role="radio" aria-checked="false" tabindex="-1" data-scope="board" title="板块清单估数，最终以结果页扫描总数为准" data-board="cyb" data-codes="300/301">
+              <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+              <span class="bmeta"><span class="bname">创业板</span><span class="bcode">300 / 301</span><span class="best" data-best></span></span>
+              <span class="cnt" data-cnt>—</span>
+            </button>
+            <button class="board" type="button" role="radio" aria-checked="false" tabindex="-1" data-scope="board" title="板块清单估数，最终以结果页扫描总数为准" data-board="orig_smb" data-codes="002/003">
+              <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+              <span class="bmeta"><span class="bname">原中小板</span><span class="bcode">002 / 003</span><span class="best" data-best></span></span>
+              <span class="cnt" data-cnt>—</span>
+            </button>
+            <button class="board" type="button" role="radio" aria-checked="false" tabindex="-1" data-scope="board" title="板块清单估数，最终以结果页扫描总数为准" data-board="kcb" data-codes="688/689">
+              <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+              <span class="bmeta"><span class="bname">科创板</span><span class="bcode">688 / 689</span><span class="best" data-best></span></span>
+              <span class="cnt" data-cnt>—</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部操作 -->
+      <div class="actions">
+        <button class="btn btn-primary" id="runBtn" type="button">
+          <svg id="runIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span id="runText">开始选股</span>
+        </button>
+        <button class="btn btn-ghost" id="resetBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+          重置
+        </button>
+        <span id="runErr" role="alert" style="display:none;color:var(--up);font-size:12.5px"></span>
+        <span class="spacer"></span>
+        <span class="note">无前视 · 含确认延迟 · 单边成本 0.1%</span>
+      </div>
+    </div>
+
+    <!-- 右侧实时摘要 -->
+    <aside class="summary card">
+      <div class="section-head">
+        <div class="idx">Σ</div>
+        <h2>条件预览</h2>
+      </div>
+      <div class="section-body">
+        <div class="sum-row">
+          <span class="sum-k">选股策略</span>
+          <span class="sum-v" id="sumStrat">数字选股策略</span>
+        </div>
+        <div class="sum-row">
+          <span class="sum-k">完成窗口</span>
+          <span class="sum-v"><span class="m" id="sumWin">30</span> 个交易日</span>
+        </div>
+        <div class="sum-row">
+          <span class="sum-k">扫描板块</span>
+          <span class="sum-v" id="sumBoards">自选池</span>
+        </div>
+        <div class="scan-count">
+          <span class="n" id="scanN">自选池</span>
+          <span class="t">扫描范围<br>来源</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- 完成提示（保留容器供后续复用；当前流程直接跳转结果页，不再弹提示） -->
+<div class="toast" id="toast" role="status" aria-live="polite" hidden>
+  <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+  <span id="toastText">扫描完成（界面演示）</span>
+</div>
+
+<script src="/ui/ui.js"></script>
+<script>
+(function(){
+  /* ---------- 策略单选 ---------- */
+  var group=document.getElementById('stratGroup');
+  var cards=group.querySelectorAll('.strat');
+  var sumStrat=document.getElementById('sumStrat');
+  function selectStrat(el){
+    cards.forEach(function(c,i){
+      var on=c===el;
+      c.setAttribute('aria-checked',on?'true':'false');
+      c.tabIndex=on?0:-1;
+    });
+    sumStrat.textContent=el.dataset.strat;
+  }
+  cards.forEach(function(c,i){
+    c.addEventListener('click',function(){selectStrat(c);c.focus();});
+    c.addEventListener('keydown',function(e){
+      var idx=Array.prototype.indexOf.call(cards,c);
+      if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();selectStrat(cards[(idx+1)%cards.length]);cards[(idx+1)%cards.length].focus();}
+      if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();selectStrat(cards[(idx-1+cards.length)%cards.length]);cards[(idx-1+cards.length)%cards.length].focus();}
+    });
+  });
+
+  /* ---------- 完成窗口联动 ---------- */
+  var DEFAULT_WINDOW=30;          /* 与后端默认窗口一致 */
+  var RUN_SEC_PER_STOCK=3.6;      /* 首跑耗时估算：只数 × 3.6s（后端同口径） */
+  var RERUN_SEC_PER_STOCK=0.05;   /* 复跑全命中缓存：只数 × 0.05s */
+  var input=document.getElementById('winInput'),
+      range=document.getElementById('winRange'),
+      sumWin=document.getElementById('sumWin'),
+      quick=document.getElementById('winQuick'),
+      MIN=10,MAX=90;
+  function clamp(v){v=parseInt(v,10);if(isNaN(v))v=DEFAULT_WINDOW;return Math.max(MIN,Math.min(MAX,v));}
+  function setWin(v,skipInput){
+    v=clamp(v);
+    if(!skipInput)input.value=v;          /* 输入中不回写，避免「6」被立刻改成「10」 */
+    range.value=v;sumWin.textContent=v;
+    var pct=(v-MIN)/(MAX-MIN)*100;
+    range.style.setProperty('--fill',pct+'%');
+    quick.querySelectorAll('.chip').forEach(function(ch){
+      ch.classList.toggle('on',parseInt(ch.dataset.w,10)===v);
+    });
+  }
+  input.addEventListener('input',function(){setWin(input.value,true);});   /* 只联动滑块/摘要 */
+  input.addEventListener('change',function(){setWin(input.value);});      /* 失焦/回车时归一化并回写 */
+  range.addEventListener('input',function(){setWin(range.value);});
+  document.getElementById('winMinus').addEventListener('click',function(){setWin(clamp(input.value)-1);});
+  document.getElementById('winPlus').addEventListener('click',function(){setWin(clamp(input.value)+1);});
+  quick.querySelectorAll('.chip').forEach(function(ch){
+    ch.addEventListener('click',function(){setWin(ch.dataset.w);});
+  });
+  setWin(DEFAULT_WINDOW);
+
+  /* 版本号统一读引擎 engine_version（与结果页同源；/api/health.version 是包版本，不能用） */
+  SFUI.loadEngineVersion('pillVer');
+
+  /* ---------- 扫描范围（批次六 T3：自选池 / 单板块 二选一） ---------- */
+  var SCOPE_FALLBACK={sh_a:1632,kcb:605,sz_a:513,orig_smb:907,cyb:1370};
+  var BOARD_LABEL={sh_a:'上海A股',kcb:'科创板',sz_a:'深圳A股',orig_smb:'原中小板',cyb:'创业板'};
+  var scopeState={scope:'watchlist',board:null,count:null};
+  var boardGroup=document.getElementById('boardGroup'),
+      sumBoards=document.getElementById('sumBoards'),
+      scanN=document.getElementById('scanN');
+  function fmtDur(sec){
+    if(sec>=3600)return (sec/3600).toFixed(1)+' 小时';
+    if(sec>=60)return Math.ceil(sec/60)+' 分钟';
+    return Math.round(sec)+' 秒';
+  }
+  /* 与后端同口径：首跑 只数×3.6s；复跑全命中缓存 只数×0.05s */
+  function setCount(card,cnt){
+    var badge=card.querySelector('[data-cnt]'), best=card.querySelector('[data-best]');
+    var approx=card.dataset.scope==='board'?'约 ':'';   /* 仅板块清单为估数口径，自选池为精确值 */
+    var known=(cnt!==null&&cnt!==undefined);             /* 0 是有效值，不再当「未知」 */
+    if(badge)badge.textContent=known?(approx+cnt.toLocaleString('en-US')+' 只'):'未知';
+    if(best)best.textContent=known?('首跑约 '+fmtDur(cnt*RUN_SEC_PER_STOCK)+' · 复跑约 '+Math.round(cnt*RERUN_SEC_PER_STOCK)+' 秒'):'耗时未知';
+    if(known)card.dataset.count=String(cnt);
+  }
+  function scopeSummary(){
+    var card=boardGroup.querySelector('.board[aria-checked="true"]');
+    var cntKnown=(scopeState.count!==null&&scopeState.count!==undefined);
+    if(card&&card.dataset.scope==='board'){
+      var key=card.dataset.board;
+      sumBoards.textContent=BOARD_LABEL[key]||key;
+      scanN.textContent=cntKnown?('约 '+Number(scopeState.count).toLocaleString('en-US')+' 只'):(BOARD_LABEL[key]||key);
+    }else{
+      sumBoards.textContent='自选池';
+      scanN.textContent=cntKnown?(scopeState.count+' 只'):'自选池';
+    }
+  }
+  function selectScope(card,silent){
+    boardGroup.querySelectorAll('.board[role="radio"]:not([disabled])').forEach(function(b){
+      b.setAttribute('aria-checked',b===card?'true':'false');
+      b.tabIndex=b===card?0:-1;
+    });
+    var isBoard=card.dataset.scope==='board';
+    scopeState.scope=isBoard?'board':'watchlist';
+    scopeState.board=isBoard?card.dataset.board:null;
+    scopeState.count=card.dataset.count?parseInt(card.dataset.count,10):null;
+    if(card.dataset.count==='0')scopeState.count=0;
+    scopeSummary();
+    if(!silent)saveSetupSnapshot(scopeState.count);
+  }
+  boardGroup.querySelectorAll('.board[role="radio"]').forEach(function(b){
+    b.addEventListener('click',function(){selectScope(b);b.focus();});
+    b.addEventListener('keydown',function(e){
+      var list=Array.prototype.slice.call(boardGroup.querySelectorAll('.board[role="radio"]:not([disabled])'));
+      var idx=list.indexOf(b);
+      if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();selectScope(list[(idx+1)%list.length]);list[(idx+1)%list.length].focus();}
+      if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();selectScope(list[(idx-1+list.length)%list.length]);list[(idx-1+list.length)%list.length].focus();}
+    });
+  });
+
+  /* 只数徽标：优先后端 /api/universe/sectors；接口失效或 0 值回落静态预算表 */
+  function renderSectorCounts(d){
+    var counts={};
+    if(d&&d.available&&Array.isArray(d.sectors))d.sectors.forEach(function(s){counts[s.key]=s.count||0;});
+    boardGroup.querySelectorAll('.board[data-scope="board"]').forEach(function(b){
+      var k=b.dataset.board;
+      /* hasOwnProperty 保留后端返回的 0 值，不再被 || 回落成静态估数 */
+      var cnt=Object.prototype.hasOwnProperty.call(counts,k)?counts[k]:(SCOPE_FALLBACK[k]||null);
+      setCount(b,cnt);
+    });
+    if(scopeState.scope==='board'){
+      var sel=boardGroup.querySelector('.board[data-scope="board"][aria-checked="true"]');
+      if(sel){scopeState.count=sel.dataset.count?parseInt(sel.dataset.count,10):null;scopeSummary();}
+    }
+  }
+  fetch('/api/universe/sectors')
+    .then(function(r){return r.ok?r.json():null;})
+    .then(function(d){renderSectorCounts(d&&d.available?d:null);})
+    .catch(function(){renderSectorCounts(null);});
+
+  /* 批次五 T4 / 批次六 T3：快照存 {scope,board,count}；?from=result 只回填选中态，不自动提交 */
+  function saveSetupSnapshot(count){
+    try{sessionStorage.setItem('screenSetup',JSON.stringify({scope:scopeState.scope,board:scopeState.board,count:(count!==undefined&&count!==null)?count:scopeState.count}));}catch(e){}
+  }
+  function loadWatchlistCount(){
+    fetch('/api/watchlist')
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(wl){
+        var cnt=wl&&wl.symbols?wl.symbols.length:null;
+        var card=boardGroup.querySelector('.board[data-scope="watchlist"]');
+        if(cnt!==null&&card)setCount(card,cnt);
+        if(scopeState.scope==='watchlist'){scopeState.count=cnt;scopeSummary();}
+        saveSetupSnapshot(cnt);
+      })
+      .catch(function(){saveSetupSnapshot(null);});
+  }
+  (function initSetupState(){
+    var from=null;
+    try{from=new URLSearchParams(location.search).get('from');}catch(e){}
+    var snap=null;
+    try{snap=JSON.parse(sessionStorage.getItem('screenSetup')||'null');}catch(e){}
+    if(from==='result'&&snap&&snap.scope){
+      /* 回填：只恢复选中态与数量展示，不自动提交 */
+      var target=boardGroup.querySelector('.board[data-scope="watchlist"]');
+      if(snap.scope==='board'&&snap.board)target=boardGroup.querySelector('.board[data-scope="board"][data-board="'+snap.board+'"]');
+      if(target)selectScope(target,true);
+    }
+    loadWatchlistCount();
+  })();
+
+  /* ---------- 重置 ---------- */
+  document.getElementById('resetBtn').addEventListener('click',function(){
+    selectStrat(cards[0]);
+    setWin(DEFAULT_WINDOW);
+    /* 重置范围：回到自选池并同步摘要/徽标 */
+    var wl=boardGroup.querySelector('.board[data-scope="watchlist"]');
+    if(wl)selectScope(wl);
+  });
+
+  /* ---------- 开始选股：跳转结果页自动建任务 ---------- */
+  var runBtn=document.getElementById('runBtn'),
+      runText=document.getElementById('runText'),
+      runErr=document.getElementById('runErr'),
+      running=false;
+  var RUN_ICON='<svg id="runIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+  function showErr(msg){
+    runErr.textContent=msg||'';
+    runErr.style.display=msg?'inline':'none';
+  }
+  function setRunning(on){
+    running=on;runBtn.disabled=on;
+    var ico=document.getElementById('runIco');
+    if(on){
+      ico.outerHTML='<span class="spinner" id="runIco"></span>';
+      runText.textContent='扫描中…';
+    }else{
+      ico.outerHTML=RUN_ICON;
+      runText.textContent='开始选股';
+    }
+  }
+  /* 批次六 T3：按当前选中范围提交——自选池 → watchlist；单板块 → board + board key */
+  function currentScope(){
+    var card=boardGroup.querySelector('.board[aria-checked="true"]');
+    if(card&&card.dataset.scope==='board')return {scope:'board',board:card.dataset.board,label:BOARD_LABEL[card.dataset.board]||card.dataset.board};
+    return {scope:'watchlist',board:null,label:'自选池'};
+  }
+  /* 2026-12-01：点击后立即跳转 result 页（圆环先转），任务创建交给 result 页执行，
+     避免 setup 页等 POST 返回而卡在「扫描中」。 */
+  function goResult(){
+    var sel=currentScope();
+    /* 提交前归一化：输入「5」未失焦时也按 10-90 夹紧 */
+    var winVal=clamp(input.value);
+    var q='./screen-result.html?autostart=1&scope='+encodeURIComponent(sel.scope)+'&window='+winVal;
+    if(sel.scope==='board')q+='&board='+encodeURIComponent(sel.board);
+    location.href=q;
+  }
+  runBtn.addEventListener('click',function(){
+    if(running)return;
+    showErr('');
+    setRunning(true);
+    /* 2026-12-01：点一次即跳转 result 页（圆环先转），任务创建由 result 页负责。
+       不再等待预检/阻塞式确认框，避免「点了没反应、还要再点一次」的观感。 */
+    goResult();
+  });
+  /* 2026-12-01：修复「跑完（或按后退）回到本页仍卡在扫描中」。
+     点击后本页已 setRunning(true) 再跳转 result 页；从 result 页按后退时浏览器用 bfcache
+     恢复本页的 JS 状态（running 仍为 true、按钮 spinner 未复位），于是永久停在「扫描中…」
+     且按钮禁用。pageshow 时统一复位（bfcache 恢复 e.persisted=true；普通加载 running=false 无副作用）。 */
+  window.addEventListener('pageshow',function(e){
+    if(e.persisted||running)setRunning(false);
+  });
+
+})();
+</script>
+</body>
+</html>

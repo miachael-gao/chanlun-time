@@ -1,0 +1,59 @@
+﻿code=sz.002123 rows=4608 last=2026-11-03 pool=33 cost=0.059s pens=302
+meta: {"listing_official": 1, "n_raw": 57, "n_merged": 33, "n_pool": 33, "parallel_dropped": 0}
+
+--- 池（全部点）---
+idx   bar        date type    price  pos src                    level       
+  0     0  2007-03-28    H    58.00 4607 fact_listing           fact        
+  1     0  2007-03-28    L    51.80 4607 fact_listing           fact        
+  2    52  2007-06-18    H   106.98 4555 seg+seg_weekly+fact_high daily,fact,weekly
+  3   152  2007-11-13    L    72.80 4455 seg                    daily       
+  4   199  2008-01-21    H   100.99 4408 seg                    daily       
+  5   356  2008-09-11    L    22.58 4251 seg+seg_weekly         daily,weekly
+  6   733  2010-04-12    H    54.98 3874 seg+seg_weekly         daily,weekly
+  7  1374  2012-12-03    L     7.10 3233 seg                    daily       
+  8  1440  2013-03-15    H    11.27 3167 seg                    daily       
+  9  1504  2013-06-25    L     6.65 3103 seg+seg_weekly         daily,weekly
+ 10  1661  2014-02-18    H     9.40 2946 seg                    daily       
+ 11  1709  2014-04-28    L     7.05 2898 seg                    daily       
+ 12  1909  2015-06-05    H    35.65 2698 seg+seg_weekly         daily,weekly
+ 13  1957  2015-09-02    L    12.15 2650 seg                    daily       
+ 14  2014  2015-12-30    H    28.48 2593 seg                    daily       
+ 15  2052  2016-03-01    L    14.31 2555 seg                    daily       
+ 16  2083  2016-04-14    H    20.08 2524 seg                    daily       
+ 17  2108  2016-05-20    L    15.52 2499 seg                    daily       
+ 18  2136  2016-07-01    H    20.79 2471 seg                    daily       
+ 19  2672  2018-10-25    L     6.80 1935 seg+seg_weekly         daily,weekly
+ 20  2933  2019-11-20    H    24.26 1674 seg+seg_weekly         daily,weekly
+ 21  3021  2020-04-01    L    13.11 1586 seg                    daily       
+ 22  3089  2020-07-14    H    23.51 1518 seg                    daily       
+ 23  3210  2021-01-08    L    12.99 1397 seg+seg_weekly         daily,weekly
+ 24  3238  2021-02-24    H    18.10 1369 seg                    daily       
+ 25  3288  2021-05-11    L    13.27 1319 seg                    daily       
+ 26  3351  2021-08-09    H    25.20 1256 seg+seg_weekly         daily,weekly
+ 27  3523  2022-04-27    L     7.85 1084 seg                    daily       
+ 28  3761  2023-04-19    H    18.45  846 seg                    daily       
+ 29  4092  2024-08-28    L     5.43  515 seg+seg_weekly+fact_low daily,fact,weekly
+ 30  4191  2025-02-17    H    25.15  416 seg+seg_weekly         daily,weekly
+ 31  4227  2025-04-09    L    11.01  380 seg_weekly             weekly      
+ 32  4254  2025-05-21    H    17.46  353 seg_weekly             weekly      
+
+--- G1 七点断言 ---
+  PASS bar=52    2007-06-18 want=H 106.98 got=H 106.98 src=seg+seg_weekly+fact_high
+  PASS bar=1504  2013-06-25 want=L 6.65 got=L 6.65 src=seg+seg_weekly
+  PASS bar=1909  2015-06-05 want=H 35.65 got=H 35.65 src=seg+seg_weekly
+  PASS bar=2672  2018-10-25 want=L 6.80 got=L 6.80 src=seg+seg_weekly
+  PASS bar=3351  2021-08-09 want=H 25.20 got=H 25.20 src=seg+seg_weekly
+  PASS bar=4092  2024-08-28 want=L 5.43 got=L 5.43 src=seg+seg_weekly+fact_low
+  PASS bar=4191  2025-02-17 want=H 25.15 got=H 25.15 src=seg+seg_weekly
+
+  第8点 bar=4523 2026-06-30 L 7.05: 在起点池=False（必须 False），在笔端点锚点池=True（必须 True）
+  高低交替=PASS
+
+--- 周线源同源校验 ---
+  weekly_price_mismatch=0 weekly_unmapped=0 pens_zero=0
+
+--- 被同向收口删掉的点 ---
+
+--- 同 bar 同价类型冲突 ---
+
+RESULT PASS 七点=7/7
