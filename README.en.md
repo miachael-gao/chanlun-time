@@ -132,7 +132,9 @@ chanlun-trading-system/
 ## Sources and License
 
 - The Chanlun technical analysis system was originally created by **Chan Zhong Shuo Chan (缠中说禅)**. This Skill is an operational organization and research commentary based on that publicly available theory, intended for study and exchange.
-- The Skill files (`SKILL.md` and `references`) are open-sourced under the **MIT License**. Forks, improvements, and issues are welcome.
+- This repository is released under the **Business Source License 1.1 (BSL 1.1)**; see `LICENSE` for the full text. Non-production use for research, evaluation, testing, and development is permitted. Any production or commercial use requires a separate written commercial license from the Licensor. On 2030-12-24 (Change Date) the license converts to Apache License 2.0.
+- Portions derived from **chan.py** remain under the **MIT License** (Copyright (c) 2022 Memos) and are not restricted by BSL 1.1; see `NOTICE`.
+- BSL 1.1 is not an OSI-approved open source license; it is a source-available license.
 - For redistribution or derivative sharing, please keep the source acknowledgment and disclaimer.
 
 ## Contributing

@@ -75,10 +75,18 @@ chanlun-time/
 
 ## 与上游的关系
 
-- 结构引擎、规则文档、工作台骨架来自 chanlun-trading-system（MIT）
+- 结构引擎、规则文档、工作台骨架来自 chanlun-trading-system（本仓库自有上游）
+- 结构分析层（包含处理 / 分型 / 笔 / 线段 / 中枢 / 背驰 / 买卖点）参考并沿用 chan.py 的 MIT 许可实现，见 `NOTICE`
 - 本仓库新增：时间周期共振方向、免费行情源、不复权口径、私有扩展隔离机制
 - 上游更新可 `git pull upstream main` 合并（`upstream` 指向原仓库）
 
 ## 许可
 
-MIT License，保留原作者版权声明。派生部分同样以 MIT 发布。
+本仓库以 **Business Source License 1.1（BSL 1.1）** 发布，全文见 `LICENSE`。
+
+- 允许：复制、修改、创作衍生作品、再分发，以及研究与评估、测试、开发等非生产用途。
+- 需要授权：任何生产用途或商业用途，须另行取得书面商业授权。
+- 转换日期（Change Date）：2030-12-24。自该日起，本仓库按 Apache License 2.0 授权。
+- 例外：源自 chan.py（MIT，Copyright (c) 2022 Memos）的部分继续适用 MIT 条款，不受 BSL 1.1 限制，具体见 `NOTICE`。
+
+BSL 1.1 不是 OSI 认可的开源许可，属于源码可见（source available）许可。

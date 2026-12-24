@@ -1,32 +1,87 @@
-MIT License
+Business Source License 1.1
 
-Copyright (c) 2026 chanlun-trading-system contributors
+License text copyright (c) 2017 MariaDB Corporation Ab, All Rights Reserved.
+"Business Source License" is a trademark of MariaDB Corporation Ab.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Skill files"), to deal
-in the Skill files without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Skill files, and to permit persons to whom the Skill files are
-furnished to do so, subject to the following conditions:
+Parameters
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Skill files.
+Licensor:            chanlun-trading-system contributors
+Licensed Work:       chanlun-time
+                     (including the Chanlun structure engine, time-cycle resonance
+                     analysis, and all source in this repository except the
+                     chan.py-derived portion identified in the NOTICE file)
+Additional Use Grant: Non-production use of the Licensed Work for research,
+                     evaluation, testing and development is permitted. Any
+                     production use, commercial use, or redistribution for
+                     commercial purposes requires a separate written license
+                     from the Licensor.
+Change Date:         2030-12-24
+Change License:      Apache License, Version 2.0
 
-THE SKILL FILES ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+Notice
+
+The Business Source License (this document, or the "BSL") is not an Open
+Source license. However, the Licensed Work will eventually be made available
+under an Open Source License, as stated in this License.
+
+The Licensed Work is provided on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+CONDITIONS OF ANY KIND, either express or implied. See the License for the
+specific language governing permissions and limitations under the License.
+
+Terms
+
+The Licensor hereby grants you the right to copy, modify, create derivative
+works, redistribute, and make non-production use of the Licensed Work. The
+Licensor may make an Additional Use Grant, above, permitting limited
+production use.
+
+Effective on the Change Date, or the fourth anniversary of the first publicly
+available distribution of a specific version of the Licensed Work under this
+License, whichever comes first, the Licensor hereby grants you rights under
+the terms of the Change License, and the rights granted in the paragraph
+above terminate.
+
+If your use of the Licensed Work does not comply with the requirements
+currently in effect as described in this License, you must purchase a
+commercial license from the Licensor, its affiliated entities, or authorized
+resellers, or you must refrain from using the Licensed Work.
+
+All copies of the original and modified Licensed Work, and derivative works
+of the Licensed Work, are subject to this License. This License applies
+separately for each version of the Licensed Work and the Change Date may vary
+for each version of the Licensed Work released by Licensor.
+
+You may not use the Licensed Work for a Database Service. A "Database Service"
+means a commercial offering that allows third parties (other than your
+employees and contractors) to access the functionality of the Licensed Work
+on a managed or hosted basis.
+
+Termination
+
+If you fail to comply with this License, then your license to use the Licensed
+Work is terminated. The Licensor may terminate this License for violation of
+its terms, or upon written notice to You. In such event, You must cease all
+use and distribution of the Licensed Work.
+
+Notwithstanding the foregoing, the Licensor may not terminate this License
+for violation of its terms if You cure the violation within thirty (30) days
+after receiving written notice of the violation.
+
+Miscellaneous
+
+This License is governed by and construed in accordance with the laws of the
+jurisdiction in which the Licensor resides. If any provision of this License
+is held to be invalid or unenforceable, such provision shall be enforced to
+the maximum extent possible, and the remaining provisions shall remain in
+full force and effect. This License constitutes the entire agreement between
+the parties with respect to the Licensed Work.
+
+Except as expressly stated in this License, no other licenses or rights are
+granted to You, whether by implication, estoppel or otherwise.
+
+THE LICENSED WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SKILL FILES OR THE USE OR OTHER DEALINGS IN
-THE SKILL FILES.
-
----
-
-NOTE / 说明:
-- These Skill files operationalize the 缠论 (Chan Theory / 缠中说禅) technical-analysis
-  framework. The underlying theory is the original work of 缠中说禅 and is referenced
-  here for study and commentary purposes only.
-- The Skill is for technical research and education ONLY. It does NOT constitute
-  investment advice, does NOT issue buy/sell instructions, and makes NO guarantee
-  of returns. Use at your own risk.
-- 本 Skill 仅用于技术研究与学习，不构成投资建议、不提供买卖指令、不承诺收益，盈亏自负。
+LICENSOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE LICENSED WORK OR THE USE OR OTHER DEALINGS IN THE LICENSED WORK.

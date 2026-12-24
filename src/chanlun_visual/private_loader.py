@@ -22,8 +22,12 @@ ROOT = Path(os.environ.get("CHANLUN_PRIVATE_EXT", DEFAULT_ROOT))
 
 
 def ensure_path() -> Path:
-    if ROOT.is_dir() and str(ROOT) not in sys.path:
-        sys.path.insert(0, str(ROOT))
+    if ROOT.is_dir():
+        # 私有模块既可能用扁平 import（``import store``），也可能用包形式
+        # （``from private_ext import store``），两种路径都要能解析。
+        for entry in (str(ROOT), str(ROOT.parent)):
+            if entry not in sys.path:
+                sys.path.insert(0, entry)
     return ROOT
 
 

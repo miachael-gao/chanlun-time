@@ -16,13 +16,17 @@ from pydantic import BaseModel, Field
 from . import __version__
 from .engine import DataQualityError, analyze, demo_bundle
 from .export import snapshot_html
-from .private_loader import load
+from .digital_api import (
+    PRIVATE_EXT_HINT,
+    p21_available,
+    p21_engine_info,
+    p21_error_class,
+    p21_run_labels,
+    p21_sample,
+    screen_scan,
+    screener_available,
+)
 from .providers import canonical_symbol, market_bars
-
-_P21 = load("p21")
-_P21_SAMPLES = load("p21.samples")
-_SCREENER = load("screener_v792")
-PRIVATE_EXT_HINT = "private_ext/ 未安装：P2.1 引擎与 v7.92 选股属于私有扩展"
 
 
 class AnalyzeRequest(BaseModel):
@@ -138,17 +142,17 @@ def export_html(request: ExportRequest) -> HTMLResponse:
 
 @app.get("/api/p21/info")
 def p21_info() -> Dict[str, Any]:
-    if _P21 is None or _P21_SAMPLES is None:
+    if not p21_available():
         return {"available": False, "reason": PRIVATE_EXT_HINT}
-    return {"available": True, "engine": _P21.engine_info(), "samples": list(_P21_SAMPLES.SAMPLE_CODES)}
+    return p21_engine_info()
 
 
 @app.get("/api/p21/sample")
-def p21_sample(symbol: Optional[str] = Query(default=None, max_length=32)) -> Dict[str, Any]:
-    if _P21_SAMPLES is None:
+def p21_sample_endpoint(symbol: Optional[str] = Query(default=None, max_length=32)) -> Dict[str, Any]:
+    if not p21_available():
         raise HTTPException(status_code=503, detail=PRIVATE_EXT_HINT)
     try:
-        code, bars = _P21_SAMPLES.load_sample_bars(symbol)
+        code, bars = p21_sample(symbol)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {
@@ -162,17 +166,17 @@ def p21_sample(symbol: Optional[str] = Query(default=None, max_length=32)) -> Di
 
 @app.post("/api/p21/labels")
 def p21_labels(request: P21Request) -> Dict[str, Any]:
-    if _P21 is None:
+    if not p21_available():
         raise HTTPException(status_code=503, detail=PRIVATE_EXT_HINT)
     try:
-        result = _P21.run_labels(
+        result = p21_run_labels(
             request.bars,
             request.symbol,
             numeric=request.numeric,
             trigger_mode=request.trigger_mode,
             lower_center=request.lower_center,
         )
-    except _P21.P21EngineError as exc:
+    except p21_error_class() as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     result["meta"]["timeframe"] = request.timeframe
     result["meta"]["source"] = request.source
@@ -206,7 +210,7 @@ def watchlist_put(request: WatchlistRequest) -> Dict[str, Any]:
 
 @app.post("/api/screen")
 def screen(request: ScreenRequest) -> Dict[str, Any]:
-    if _SCREENER is None:
+    if not screener_available():
         raise HTTPException(status_code=503, detail=PRIVATE_EXT_HINT)
     codes = request.codes if request.codes else _load_watchlist()
     codes = [item.strip() for item in codes if item and item.strip()]
@@ -214,7 +218,7 @@ def screen(request: ScreenRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=422, detail="自选池为空")
     asof = request.asof or date.today().isoformat()
     try:
-        result = _SCREENER.scan(codes, asof)
+        result = screen_scan(codes, asof)
     except Exception as exc:  # noqa: BLE001 - 数据源异常统一转 502
         raise HTTPException(status_code=502, detail=f"选股扫描失败: {exc}") from exc
     result.update({"scope": request.scope, "adjust": "none", "rule_version": "v7.92", "codes": codes})

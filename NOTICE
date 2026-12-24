@@ -1,0 +1,51 @@
+THIRD-PARTY NOTICES
+
+This repository contains code derived from, or compatible with, the following
+third-party projects. Their original licenses continue to apply to the
+corresponding portions of the work.
+
+-------------------------------------------------------------------------------
+chan.py
+-------------------------------------------------------------------------------
+
+Source:  https://github.com/Vespa314/chan.py
+License: MIT License
+Copyright (c) 2022 Memos
+
+The structural-analysis layer of this repository (the Chanlun structure engine
+handling 包含处理 / 分型 / 笔 / 线段 / 中枢 / 背驰 / 买卖点) builds on and
+references the open-source chan.py project. The MIT license of chan.py applies
+to the portions of this repository derived from chan.py and is not superseded
+by the Business Source License 1.1 that governs the rest of the Licensed Work.
+
+The MIT license text reproduced below applies to those portions:
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+-------------------------------------------------------------------------------
+Chan Theory terminology
+-------------------------------------------------------------------------------
+
+This repository operationalizes the 缠论 (Chan Theory / 缠中说禅) technical
+analysis framework. The underlying theory is the original work of 缠中说禅 and
+is referenced here for study and commentary purposes only.
+
+The work is for technical research and education. It does NOT constitute
+investment advice, does NOT issue buy/sell instructions, and makes NO guarantee
+of returns. Use at your own risk.
