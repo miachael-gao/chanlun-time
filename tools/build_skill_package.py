@@ -33,6 +33,8 @@ def skill_bytes(relative: Path, *, skillhub: bool) -> bytes:
     data = (ROOT / relative).read_bytes()
     if not skillhub or relative != Path("SKILL.md"):
         return data
+    # Windows 检出可能是 CRLF，先归一到 LF，保证不同平台产出的归档一致。
+    data = data.replace(b"\r\n", b"\n")
     metadata = (
         "slug: {}\nversion: {}\ndisplayName: {}\n".format(
             SKILL_NAME,

@@ -83,6 +83,8 @@
 
 ## 快速开始
 
+当前版本：v0.1.1。
+
 ```bash
 git clone https://github.com/miachael-gao/chanlun-time.git
 cd chanlun-time
@@ -162,7 +164,7 @@ python -m pytest tests -q
 
 | 项 | 结果 |
 |---|---|
-| `tests/test_public_screener.py` + `test_api.py` + `test_digital_contract.py` | 全绿 |
+| `tests/` 全量（public_screener / api / digital_contract / engine / distribution） | 全绿 |
 | 300 只自选池、v7.92、单日 asof | total 300、hits 152、stocks_hit 104、resonance_points 94、buy_type_available 74、errors 5 |
 | 同次任务返回字段 | `rule_version=v7.92`、`scope=watchlist`、`combined_score` 有值 |
 | `/api/health`、`/`（SPA 骨架） | 200 |

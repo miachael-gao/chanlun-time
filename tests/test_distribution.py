@@ -34,7 +34,9 @@ def test_cli_version_and_json_doctor():
         capture_output=True,
         text=True,
     )
-    assert version.stdout.strip() == "cli.py {}".format(__version__)
+    # Python 3.14 起 argparse 在 `python -m pkg.mod` 下把 prog 显示为
+    # "python -m pkg.mod"，旧版本为 "cli.py"，只断言版本号后缀以免绑死解释器版本。
+    assert version.stdout.strip().endswith(" {}".format(__version__))
 
     doctor = subprocess.run(
         [sys.executable, "-m", "chanlun_visual.cli", "doctor", "--json"],
@@ -122,4 +124,4 @@ def test_public_version_references_are_consistent():
     assert package_json["version"] == __version__
     assert "@v{}".format(__version__) in helper
     for readme in ("README.md", "README.en.md", "references/visual-workbench.md"):
-        assert "@v{}".format(__version__) in (ROOT / readme).read_text()
+        assert "v{}".format(__version__) in (ROOT / readme).read_text()

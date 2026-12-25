@@ -72,6 +72,8 @@ On 2026-12-24 the decision was to publish everything: `private_ext/` moved into 
 
 ## Quick start
 
+Current version: v0.1.1.
+
 ```bash
 git clone https://github.com/miachael-gao/chanlun-time.git
 cd chanlun-time
@@ -151,7 +153,7 @@ Results after the most recent change:
 
 | Item | Result |
 |---|---|
-| `tests/test_public_screener.py` + `test_api.py` + `test_digital_contract.py` | all green |
+| `tests/` full suite (public_screener / api / digital_contract / engine / distribution) | all green |
 | 300-symbol watchlist, v7.92, single as-of date | total 300, hits 152, stocks_hit 104, resonance_points 94, buy_type_available 74, errors 5 |
 | Response fields from the same task | `rule_version=v7.92`, `scope=watchlist`, `combined_score` populated |
 | `/api/health`, `/` (SPA shell) | 200 |
