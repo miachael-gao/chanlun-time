@@ -4,7 +4,7 @@
 输入: 按时间排列、方向交替的 CBi/CSeg 对象列表（需提供 _low()/_high()/
       is_up()/get_begin_klu()/get_end_klu()/is_sure）。
 口径与数字层 chan_struct.cen_strict 完全一致:
-  1) 从第 1 段起按连续 3 段扫描（原文 A/B/C 即前三段，不跳过首段）；
+  1) 段数 >= 4 时首段作进入段，从第 2 段起扫；只有 3 段走势才从第 1 段起扫；
   2) 连续 3 段(A,B,C)重叠成中枢，A/C 同向为中枢形成方向；
      ZD=max(d1,d2), ZG=min(g1,g2), ZD<ZG 才成立；
   3) Z 走势段 = 与形成方向一致的段；GG=max(gn), DD=min(dn), n 遍历中枢内所有 Z 段；
@@ -37,7 +37,7 @@ def canonical_zs_from_items(items):
         except Exception:
             up = float(it.get_end_val()) > float(it.get_begin_val())
         dirs.append(1 if up else -1)
-    k = 0  # 原文口径：从第 1 段起扫，不设“进入段”跳过
+    k = 1 if m >= 4 else 0  # v7.97o 口径：段数>=4 首段作进入段跳过；仅3段从第1段起扫
     out = []
     while k + 2 < m:
         d = dirs[k]

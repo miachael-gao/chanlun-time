@@ -570,9 +570,10 @@ TENCENT_GAP_FILL = os.environ.get("CHANLUN_TENCENT_GAP_FILL", "1").strip() != "0
 #   改动：整段跳过分支改用 _skip_plan 的 reuse 并入 entries——只补索引缺失的票，已有登记
 #   的字段不覆盖；合并前两层浅拷贝，不就地改 skip_plan["idx"]（partial 分支仍读原值）。
 #   与「按票跳过」分支同口径（path=index_reuse 那条）。取数与选股口径零改动。
-ENGINE_VERSION = "v7.97p"   # ★v7.97p（2026-12-27 原文口径修正）：中枢从第 1 段起扫，
-                            #   不再把段数>=4的首段当“进入段”跳过（A/B/C 即前三段，k=0）；
-                            #   撤回 v7.97l 假设，600097 笔级两中枢震荡重叠→盘整。
+ENGINE_VERSION = "v7.97o"   # ★v7.97o（2026-12-27 用户拍板 A）：恢复 skip-first 口径：
+                            #   段数>=4 首段作进入段(k=1)，仅3段从第1段起(k=0)；
+                            #   形态门 _amorph / 中枢构建同步回 v7.97o，v7.97p 的8只A链名单作废。
+                            # ★v7.97p（已撤回）：曾改为从第1段起扫(k=0)，与FML 95ag/96ak v7.97o错位。
                             # ★v7.97o（2026-12-27 用户裁定）：结构层 chan.py 同步选 A 口径：
                             #   新增 _vendor_chan/Common/canonical_zs.py 通用严格 Z 段中枢扫描；
                             #   chan_segseg 三级中枢(zs_by_level/chan_structure centers)改用它，
