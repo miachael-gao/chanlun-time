@@ -570,7 +570,16 @@ TENCENT_GAP_FILL = os.environ.get("CHANLUN_TENCENT_GAP_FILL", "1").strip() != "0
 #   改动：整段跳过分支改用 _skip_plan 的 reuse 并入 entries——只补索引缺失的票，已有登记
 #   的字段不覆盖；合并前两层浅拷贝，不就地改 skip_plan["idx"]（partial 分支仍读原值）。
 #   与「按票跳过」分支同口径（path=index_reuse 那条）。取数与选股口径零改动。
-ENGINE_VERSION = "v7.97m"   # ★v7.97m（2026-12-27 用户裁定）：数字层中枢延伸改「回抽确认」：
+ENGINE_VERSION = "v7.97n"   # ★v7.97n（2026-12-27 用户选 A，缠中说禅原文定理一/二）：
+                            #   数字层中枢重写为 Z 走势段口径：A/C 同向为形成方向，ZD=max(d1,d2)、
+                            #   ZG=min(g1,g2)；延伸当且仅当后续 Z 段区间[dn,gn] 与[ZD,ZG] 有重叠
+                            #   (含边界)，GG/DD 只遍历 Z 段；终结于 gn<ZD 或 dn>ZG 的 Z 段。
+                            #   classify 按中心定理二：相邻对后GG<前DD(下跌延续) / 后DD>前GG(上涨延续)
+                            #   且全同向才判趋势；后ZG<前ZD且后GG>=前DD 等一律形成高级别中枢→盘整。
+                            #   bs_points._trend_divergence_type 同步去掉 _extended 回抽门。
+                            #   000963 47.36 笔级：4 中枢 C1..C4，C3/C4 形成高级别中枢 → 盘整；
+                            #   600060 盘整、002864 42.88→17.80 盘整。
+                            # ★v7.97m（2026-12-27 用户裁定）：数字层中枢延伸改「回抽确认」：
                             #   段端点留在 [dd,gg] 内并入；离开后反抽不回 dd/gg 即确认离开
                             #   （3卖/3买），离开段不计入 dd/gg；下一中枢从反抽段起扫。
                             #   _extended 回抽改按段端点判定，不看盘中K线极值。

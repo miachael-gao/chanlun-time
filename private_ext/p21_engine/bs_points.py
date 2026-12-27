@@ -387,23 +387,26 @@ def _center_span(segs, c, end_seg=None):
 # 标签构建
 # ---------------------------------------------------------------------
 def _trend_divergence_type(centers, ep, segs=None, rows=None):
-    """趋势背驰 vs 盘整背驰（2026-12-18 用户裁定：与 chan_struct.classify 同口径，最标准）：
+    """趋势背驰 vs 盘整背驰（2026-12-27 用户选 A：与 chan_struct.classify 同口径）:
 
-    截至当前离开中枢 ci 的严格中枢序列，相邻每对都同向、震荡区间[dd,gg]不重叠（不触及）、
-    且无中枢扩展（两中枢间回抽进前一中枢震荡区间，见 chan_struct._extended）→ 趋势背驰；
-    中枢数 < 2、有重叠对或有扩展 → 盘整背驰。
+    截至当前离开中枢 ci 的严格中枢序列，相邻每对都满足缠中说禅中心定理二：
+      后GG < 前DD → 下跌延续；后DD > 前GG → 上涨延续；
+    且所有相邻对同向 → 趋势背驰；中枢数 < 2、任一相邻对形成高级别中枢 → 盘整背驰。
     """
     ci = ep['center_idx']
     seq = centers[:ci + 1]
     if len(seq) < 2:
         return '盘整背驰'
+    dirs = []
     for a, b in zip(seq, seq[1:]):
-        down = float(b['gg']) < float(a['dd'])
-        up = float(b['dd']) > float(a['gg'])
-        if not (down or up):
+        if float(b['gg']) < float(a['dd']):
+            dirs.append(-1)
+        elif float(b['dd']) > float(a['gg']):
+            dirs.append(1)
+        else:
             return '盘整背驰'
-        if cs._extended(a, b, segs, rows):
-            return '盘整背驰'
+    if not dirs or len(set(dirs)) != 1:
+        return '盘整背驰'
     return '趋势背驰'
 
 
