@@ -45,7 +45,7 @@ BSP_TOL = 3
 LEVEL_RANK = {"segseg": 3, "seg": 2, "bi": 1}
 LEVEL_CN = {"segseg": "走势", "seg": "线段", "bi": "笔"}
 # 口径版本：权重表/维度变化时 bump，避免读到旧权重的结构分缓存
-SCORING_VERSION = "structure.p18.chanpy-ddgg-classify"
+SCORING_VERSION = "structure.p19.chanpy-zs-theorem2"
 # 只判近期结构：限制参与计算的最近日线根数（0=不限制）：800 根≈3 年
 STRUCTURE_MAX_BARS = 800
 # 背驰窗口：全量或 ≥2000 根（800 根会把长级别背驰截断成反向记录）

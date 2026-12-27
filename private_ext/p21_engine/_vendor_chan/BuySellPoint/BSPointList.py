@@ -4,6 +4,7 @@ from Bi.Bi import CBi
 from Bi.BiList import CBiList
 from Common.CEnum import BSP_TYPE
 from Common.func_util import has_overlap
+from Common.canonical_zs import canonical_zs_from_items
 from Seg.Seg import CSeg
 from Seg.SegListComm import CSegListComm
 from ZS.ZS import CZS
@@ -164,55 +165,56 @@ class CBSPointList(Generic[LINE_TYPE, LINE_LIST_TYPE]):
 
     @staticmethod
     def _inner_zs(seg: CSeg):
-        """取该点所在这一段行情内部的中枢（2026-12-18 用户裁定：不用更早的历史中枢）。
+        """取该点所在这一段行情内部的中枢（2026-12-27 用户选 A：严格 Z 段中枢口径）。
 
-        - 笔级点：所在线段(seg)内部的笔级中枢 seg.zs_lst；
-        - 线段级/走势级点：最后一段(seg.end_bi)内部的中枢；不足 2 个时再退到下一级
-          （走势级点退到线段内部的笔级中枢）。
+        - 笔级点：所在线段(seg)内部的笔级中枢，用 seg.bi_list 重算 canonical_zs_from_items；
+        - 线段级/走势级点：最后一段(seg.end_bi)内部的次级别中枢，用其 bi_list 重算；
+          不足 2 个时再退到下一级（走势级点退到线段内部的笔级中枢）。
         """
-        inner = getattr(seg.end_bi, "zs_lst", None)
-        if inner is None:
-            return list(seg.zs_lst)
-        if len(inner) >= 2:
-            return list(inner)
-        sub = getattr(seg.end_bi, "end_bi", None)
-        if sub is not None:
-            inner2 = getattr(sub, "zs_lst", None)
-            if inner2 is not None and len(inner2) >= 2:
-                return list(inner2)
-        return list(inner)
+        def _canon(items):
+            return canonical_zs_from_items(list(items or []))
+
+        inner_items = getattr(seg.end_bi, "bi_list", None)
+        if inner_items:
+            zs = _canon(inner_items)
+            if len(zs) >= 2:
+                return zs
+            sub = getattr(seg.end_bi, "end_bi", None)
+            sub_items = getattr(sub, "bi_list", None) if sub is not None else None
+            if sub_items:
+                zs2 = _canon(sub_items)
+                if len(zs2) >= 2:
+                    return zs2
+            return zs
+        return _canon(getattr(seg, "bi_list", None))
 
     @staticmethod
     def _inner_trend(zs_lst) -> bool:
-        """严格趋势判定（2026-12-18 用户裁定；2026-12-27 用户裁定改按震荡区间 [dd,gg]，
-        与数字层 chan_struct.classify 同口径）：
+        """严格趋势判定（2026-12-27 用户选 A，缠中说禅走势中枢中心定理二）：
 
-        严格中枢序列相邻每对都同向、震荡区间 [dd,gg] 不重叠（含边界不触及），
-        且两中枢之间（跳过离开 a 的笔，从 b 第一笔起至 b 最后一笔，含 b 自身震荡）
-        价格未回到前一中枢震荡区间（下跌 < a.dd，上涨 > a.gg，边界触及即非趋势）。
-        满足才落 T1（趋势背驰），否则落 treat_pz_bsp1（T1P 盘整背驰）。
+        相邻同级别中枢: 后GG<前DD → 下跌及其延续；后DD>前GG → 上涨及其延续；
+        所有相邻对同向延续才落 T1（趋势背驰），否则落 T1P（盘整背驰，含高级别中枢）。
+        中枢来自 _inner_zs 的 canonical_zs_from_items 结果（dict 或 vendor CZS 均可）。
         """
         if len(zs_lst) < 2:
             return False
+
+        def _dd_gg(z):
+            if isinstance(z, dict):
+                return float(z["dd"]), float(z["gg"])
+            return float(z.peak_low), float(z.peak_high)
+
+        dirs = []
         for a, b in zip(zs_lst, zs_lst[1:]):
-            down = b.peak_high < a.peak_low
-            up = b.peak_low > a.peak_high
-            if not (down or up):
+            a_dd, a_gg = _dd_gg(a)
+            b_dd, b_gg = _dd_gg(b)
+            if b_gg < a_dd:
+                dirs.append(-1)
+            elif b_dd > a_gg:
+                dirs.append(1)
+            else:
                 return False
-            mx, mn = float('-inf'), float('inf')
-            cur = a.end_bi.next
-            if cur is not None:
-                # 离开 a 的笔起点 = a 最后一笔终点，属 a 自身极值；从下一笔（b 第一笔）起算
-                cur = cur.next
-            while cur is not None and cur.idx <= b.end_bi.idx:
-                mx = max(mx, cur._high())
-                mn = min(mn, cur._low())
-                cur = cur.next
-            if down and mx >= a.peak_low:
-                return False
-            if up and mn <= a.peak_high:
-                return False
-        return True
+        return len(set(dirs)) == 1
 
     def cal_single_bs1point(self, seg: CSeg[LINE_TYPE], bi_list: LINE_LIST_TYPE):
         BSP_CONF = self.config.GetBSConfig(seg.is_down())

@@ -42,7 +42,8 @@ from Seg.SegConfig import CSegConfig  # noqa: E402
 from ZS.ZSList import CZSList  # noqa: E402
 from BuySellPoint.BSPointList import CBSPointList  # noqa: E402
 
-from p21_engine.chan_struct import pens, scan_centers  # noqa: E402
+from Common.canonical_zs import canonical_zs_from_items  # noqa: E402
+from p21_engine.chan_struct import pens, scan_centers, classify  # noqa: E402
 
 # 次锚点阈值：seg 区间真极值相对两端确认价的最大偏离 >= 该比例、且该 seg 笔数 >= N
 # 才收为父层次锚点。长线段（笔数多）的特征序列确认点最容易滞后于真极值，
@@ -602,9 +603,9 @@ def _bsp_kind_of(bsp_type: str, is_buy: bool) -> Optional[str]:
 _NEST_BAR_TOL = 3
 
 # BSP 类型 → 卡面/证据文案（2026-12-18 用户裁定：去掉 _nature_of 自研的趋势/盘整
-# 判定，纯按 chan.py BSP type 直译）。vendor T1（type=1）已改为严格趋势定义：
-# 线段内至少 2 个同级别中枢、震荡区间 [dd,gg] 同向不重叠（不触及）、
-# 且两中枢间不回到前一中枢震荡区间；不满足落 T1P（type=1p，treat_pz_bsp1，盘整背驰）。
+# 判定，纯按 chan.py BSP type 直译）。vendor T1（type=1）改为严格趋势定义
+# （2026-12-27 用户选 A）：段内 canonical 中枢相邻每对按中心定理二同向延续
+# （后GG<前DD 或 后DD>前GG 且全同向）才落 T1；否则落 T1P（type=1p，盘整背驰）。
 _TYPE_NATURE = {
     "1": "趋势背驰",
     "1p": "盘整背驰",
@@ -743,8 +744,11 @@ def _run_bsp_pipeline(bis: List[CBi]) -> Dict[str, Any]:
     except Exception:
         trend_bsp = None
     out["bi"] = len(bis)
-    out["zs"] = len(zs_list.zs_lst)
-    out["segzs"] = len(segzs.zs_lst)
+    canon_bi = canonical_zs_from_items(bis)
+    canon_seg = canonical_zs_from_items(list(seg_list))
+    canon_segseg = canonical_zs_from_items(list(segseg))
+    out["zs"] = len(canon_bi)
+    out["segzs"] = len(canon_seg)
     out["bsp"] = list(bi_bsp.bsp_store_flat_dict.values())
     out["segbsp"] = list(seg_bsp.bsp_store_flat_dict.values())
     out["trendbsp"] = list(trend_bsp.bsp_store_flat_dict.values()) if trend_bsp is not None else []
@@ -755,9 +759,9 @@ def _run_bsp_pipeline(bis: List[CBi]) -> Dict[str, Any]:
         "segsegseg": len(segsegseg) if segsegseg is not None else 0,
     }
     out["zs_by_level"] = {
-        "bi": list(zs_list.zs_lst),
-        "seg": list(segzs.zs_lst),
-        "segseg": list(segsegseg_zs.zs_lst) if segsegseg_zs is not None else [],
+        "bi": canon_bi,
+        "seg": canon_seg,
+        "segseg": canon_segseg,
     }
     return out
 
@@ -842,23 +846,35 @@ def _build_chan_meta(
     for level in ("bi", "seg", "segseg"):
         for i, z in enumerate(zs_by_level.get(level, [])):
             try:
-                bk = z.begin_bi.get_begin_klu()
-                ek = z.end_bi.get_end_klu()
-                if bk is None or ek is None or not (0 <= ek.idx < len(rows)):
+                if isinstance(z, dict):
+                    bk_idx = z.get("raw_start")
+                    ek_idx = z.get("raw_end")
+                    zd, zg = float(z["zd"]), float(z["zg"])
+                    dd, gg = float(z["dd"]), float(z["gg"])
+                    is_sure = bool(z.get("is_sure", True))
+                else:
+                    bk = z.begin_bi.get_begin_klu()
+                    ek = z.end_bi.get_end_klu()
+                    bk_idx = int(bk.idx) if bk is not None else None
+                    ek_idx = int(ek.idx) if ek is not None else None
+                    zd, zg = float(z.low), float(z.high)
+                    dd, gg = float(z.peak_low), float(z.peak_high)
+                    is_sure = bool(getattr(z, "is_sure", True))
+                if bk_idx is None or ek_idx is None or not (0 <= ek_idx < len(rows)):
                     continue
                 centers.append({
                     "level": level,
                     "level_name": level_name[level],
                     "id": "chan:{}:{}".format(level, i),
-                    "zd": round(float(z.low), 6),
-                    "zg": round(float(z.high), 6),
-                    "dd": round(float(z.peak_low), 6),
-                    "gg": round(float(z.peak_high), 6),
-                    "raw_start": int(bk.idx),
-                    "raw_end": int(ek.idx),
-                    "confirmed_at": rows[ek.idx]["d"],
-                    "confirmed_index": int(ek.idx),
-                    "is_sure": bool(getattr(z, "is_sure", True)),
+                    "zd": round(zd, 6),
+                    "zg": round(zg, 6),
+                    "dd": round(dd, 6),
+                    "gg": round(gg, 6),
+                    "raw_start": int(bk_idx),
+                    "raw_end": int(ek_idx),
+                    "confirmed_at": rows[ek_idx]["d"],
+                    "confirmed_index": int(ek_idx),
+                    "is_sure": is_sure,
                 })
             except Exception:
                 continue
@@ -992,10 +1008,10 @@ def chan_structure(
     与数字层（生产 FML 笔）分开。一次构建 CKLine_List：
       strokes  = kl.bi_list（is_strict + 合并K线 span>=4）
       segments = kl.seg_list（CSegListChan 特征序列）
-      centers  = kl.segzs_list（线段级中枢：low=zd/high=zg/peak_low=dd/peak_high=gg）
-      structure_kind = 线段中枢 >=2 且同向、震荡区间[dd,gg]不重叠（不触及）、
-                       且后中枢未回抽进前中枢震荡区间 → 趋势，否则盘整
-      2026-12-27 用户裁定：走势类型判定与 chan_struct.classify 同口径（按 [dd,gg]）。
+      centers  = kl.seg_list 的严格 Z 段中枢（canonical_zs_from_items，与 chan_struct.cen_strict 同口径）
+      structure_kind = 中心定理二: 后GG<前DD(下跌延续) / 后DD>前GG(上涨延续) 且全同向才趋势，
+                       其余（含后ZG<前ZD且后GG>=前DD 等）形成高级别中枢判盘整。
+      2026-12-27 用户选 A：沿用 chan_struct.classify 作为唯一走势分类实现。
       second_bs = 笔级 BSP 中 type='2' 的严格二买/二卖（with_bsp=True 时）
     """
     rows = _norm_bsp_rows(bars)
@@ -1050,52 +1066,25 @@ def chan_structure(
             continue
 
     centers: List[Dict[str, Any]] = []
-    for z in kl.segzs_list:
+    canon_seg_centers = canonical_zs_from_items(list(kl.seg_list))
+    for z in canon_seg_centers:
         try:
-            bk, ek = z.begin_bi.get_begin_klu(), z.end_bi.get_end_klu()
-            if bk is None or ek is None:
+            bk_idx, ek_idx = z.get("raw_start"), z.get("raw_end")
+            if bk_idx is None or ek_idx is None:
                 continue
             centers.append({
-                "raw_start": int(bk.idx),
-                "raw_end": int(ek.idx),
-                "zd": round(float(z.low), 6),
-                "zg": round(float(z.high), 6),
-                "dd": round(float(z.peak_low), 6),
-                "gg": round(float(z.peak_high), 6),
-                "is_sure": bool(getattr(z, "is_sure", True)),
+                "raw_start": int(bk_idx),
+                "raw_end": int(ek_idx),
+                "zd": round(float(z["zd"]), 6),
+                "zg": round(float(z["zg"]), 6),
+                "dd": round(float(z["dd"]), 6),
+                "gg": round(float(z["gg"]), 6),
+                "is_sure": bool(z.get("is_sure", True)),
             })
         except Exception:
             continue
 
-    if len(centers) < 2:
-        structure_kind, structure_reason = "盘整", "独立中枢<2"
-    else:
-        ovl_n = 0
-        ext_n = 0
-        for a, b in zip(centers, centers[1:]):
-            down = b["gg"] < a["dd"]
-            up = b["dd"] > a["gg"]
-            if not (down or up):
-                ovl_n += 1
-                continue
-            lo = min(int(a["raw_end"]), int(b["raw_end"]))
-            hi = max(int(a["raw_end"]), int(b["raw_end"]))
-            seg_rows = rows[lo:hi + 1] if lo >= 0 else []
-            if down:
-                if any(float(r["h"]) >= a["dd"] for r in seg_rows):
-                    ext_n += 1
-            else:
-                if any(float(r["l"]) <= a["gg"] for r in seg_rows):
-                    ext_n += 1
-        if ovl_n == 0 and ext_n == 0:
-            structure_kind = "趋势"
-            structure_reason = "{}个同向不重叠独立中枢".format(len(centers))
-        elif ext_n > 0:
-            structure_kind = "盘整"
-            structure_reason = "{}中枢间回抽进前一中枢(中枢扩展)x{}".format(len(centers), ext_n)
-        else:
-            structure_kind = "盘整"
-            structure_reason = "{}中枢震荡区间重叠x{}".format(len(centers), ovl_n)
+    structure_kind, structure_reason = classify(centers)
 
     second_bs: List[Dict[str, Any]] = []
     if with_bsp:
