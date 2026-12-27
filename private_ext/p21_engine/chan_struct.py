@@ -465,7 +465,7 @@ def cen_strict(seq):
     seq = [(idx,'H'/'L',price)], 段 j = (seq[j], seq[j+1]), 段高/段低 = 两端价的大/小;
     返回 [{'k','last','zd','zg','gg','dd','segs','ext'}]，k 为段下标、last 为端点下标。
     口径:
-      ① 段数 >= 4 时首段作进入段，从第 2 段起扫；只有 3 段走势才从第 1 段起扫；
+      ① 从第 1 段起按连续 3 段扫描（原文 A/B/C 即前三段，不跳过首段）；
       ② 连续 3 段(A,B,C)重叠成中枢，A/C 同向为中枢形成方向；Z 走势段 = 与形成方向
          一致的段; ZD=max(d1,d2), ZG=min(g1,g2), ZD<ZG 才成立;
       ③ 延伸: 后续 Z 段区间 [dn,gn] 与 [ZD,ZG] 有重叠(含边界)才并入, 只更新 GG/DD,
@@ -478,7 +478,7 @@ def cen_strict(seq):
     seg_lows = [min(float(seq[j][2]), float(seq[j + 1][2])) for j in range(m)]
     seg_highs = [max(float(seq[j][2]), float(seq[j + 1][2])) for j in range(m)]
     dirs = [1 if float(seq[j + 1][2]) > float(seq[j][2]) else -1 for j in range(m)]
-    k = 1 if m >= 4 else 0
+    k = 0  # 原文口径：从第 1 段起扫，不设“进入段”跳过
     out = []
     while k + 2 < m:
         d = dirs[k]
@@ -593,7 +593,7 @@ def classify_segment(rows, lo, hi, bio=None, level='seg', endpoint_price_consist
     中枢严格口径 (缠中说禅原文, 2026-12-27 用户选 A, 见 cen_strict):
       连续 3 段重叠成中枢; Z 走势段 = 与中枢形成方向一致的段;
       ZD=max(d1,d2), ZG=min(g1,g2), GG=max(gn), DD=min(dn), n 遍历中枢内所有 Z 段;
-      段数 >= 4 时首段作进入段，首个中枢从第 2 段起扫；
+      从第 1 段起按连续 3 段扫描（不跳过首段）；
       延伸当且仅当 Z 段区间 [dn,gn] 与 [ZD,ZG] 有重叠(含边界)，ZD/ZG 固定不变。
       走势类型按中心定理二: 后GG<前DD(下跌延续) 或 后DD>前GG(上涨延续) 才算趋势，
       其余(含后ZG<前ZD且后GG>=前DD / 后ZD>前ZG且后DD<=前GG) 形成高级别中枢→盘整。

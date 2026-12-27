@@ -370,22 +370,17 @@ def segseg_structure(rows: List[Dict[str, Any]],
     points.sort(key=lambda p: p["bar"])
 
     # v7.96a（2026-12-04 用户裁定）：子层锚点池 = 最后一个「含中枢」走势的中枢四点。
-    #   中枢按顺序推进（三段重叠 → 后续段与 [ZD,ZG] 有交即延伸、区间不变 → 无交则结束重画），
-    #   段数 >=4 时首段作进入段。这里只给结构定位（中枢段范围 + 每段 bar 区间 + 类型），
+    #   v7.97p：改与结构层 canonical_zs_from_items 同口径（Z 走势段 + 定理一/定理二），
+    #   从第 1 段起按连续 3 段扫描，不跳过首段。这里只给结构定位（中枢段范围 + 每段 bar 区间 + 类型），
     #   价格由调用方从 seg_lv（整段真极值修正后）回查，保证与子层锚点池同源。
     zs_last = None
     for ss in reversed(segsegs):
         inner_ss = segs[ss.start_bi.idx:ss.end_bi.idx + 1]
-        n_ss = len(inner_ss)
-        i_ss = 1 if n_ss >= 4 else 0
-        # 与数字层 chan_struct.cen_strict 共用 scan_centers(czsc/chan.py 严格定义):
-        # 连续 3 段重叠定 zd/zg, 延伸只扩 gg/dd, zd/zg 不变, 无交结束重画。
-        cs_ss = scan_centers([float(sg._low()) for sg in inner_ss],
-                             [float(sg._high()) for sg in inner_ss], start=i_ss)
+        cs_ss = canonical_zs_from_items(inner_ss)
         if cs_ss:
             c0 = cs_ss[0]
             i_ss = c0['k']
-            j_ss = c0['last'] + 1          # 离开段下标(中枢覆盖 inner_ss[i_ss:j_ss])
+            j_ss = c0['last']              # 离开段下标(中枢覆盖 inner_ss[i_ss:j_ss])
             zd, zg = float(c0['zd']), float(c0['zg'])
             zs_last = {
                 "segseg_idx": ss.idx,
