@@ -461,49 +461,92 @@ def scan_centers(seg_lows, seg_highs, start=0):
 
 
 def cen_strict(seq):
-    """中枢(czsc/chan.py 严格定义, 2026-12-18 用户裁定): 规则见 scan_centers。
+    """严格中枢扫描(数字层, 2026-12-27 用户裁定)。
     seq = [(idx,'H'/'L',price)], 段 j = (seq[j], seq[j+1]), 段高/段低 = 两端价的大/小;
-    返回 [{'k','last','zd','zg','gg','dd','segs','ext'}], k/last 为端点下标。
-    2026-12-27 用户裁定：首个中枢严格按缠论定义取「最先出现的 zd/zg」——
-    段数 >= 4 时首段作进入段，从第 2 段起扫；只有 3 段走势才从第 1 段起扫
-    （与 chan_segseg.segseg_structure 的 i_ss 同口径）。"""
+    返回 [{'k','last','zd','zg','gg','dd','segs','ext'}]，k 为段下标、last 为端点下标。
+    口径:
+      ① 段数 >= 4 时首段作进入段，从第 2 段起扫；只有 3 段走势才从第 1 段起扫；
+      ② 连续 3 段重叠成中枢: ZD=max(三段低点), ZG=min(三段高点), ZD<ZG 才成立;
+      ③ 延伸: 后续段端点落在 [dd,gg] 内并入；离开 [dd,gg] 后看紧接的反抽段:
+         下跌离开后反抽高点回到 dd 以上 / 上涨离开后回抽低点回到 gg 以下
+         ⇒ 中枢扩展(并入离开段与回抽段, 更新 dd/gg);
+         否则确认离开(3卖/3买): 中枢在离开前一段结束，离开段不计入 dd/gg;
+      ④ 中枢结束后离开段作连接段跳过，下一中枢从反抽段起扫。"""
     n = len(seq)
     if n < 4:
         return []
-    seg_lows = [min(float(seq[j][2]), float(seq[j + 1][2])) for j in range(n - 1)]
-    seg_highs = [max(float(seq[j][2]), float(seq[j + 1][2])) for j in range(n - 1)]
-    start = 1 if len(seg_lows) >= 4 else 0
+    m = n - 1
+    seg_lows = [min(float(seq[j][2]), float(seq[j + 1][2])) for j in range(m)]
+    seg_highs = [max(float(seq[j][2]), float(seq[j + 1][2])) for j in range(m)]
+    price = [float(s[2]) for s in seq]
+    k = 1 if m >= 4 else 0
     out = []
-    for c in scan_centers(seg_lows, seg_highs, start=start):
-        out.append({'k': c['k'], 'last': c['last'] + 1, 'zd': c['zd'], 'zg': c['zg'],
-                    'gg': c['gg'], 'dd': c['dd'], 'segs': c['last'] - c['k'] + 1, 'ext': 1})
+    while k + 2 < m:
+        zd = max(seg_lows[k], seg_lows[k + 1], seg_lows[k + 2])
+        zg = min(seg_highs[k], seg_highs[k + 1], seg_highs[k + 2])
+        if zd >= zg:
+            k += 1
+            continue
+        last = k + 2
+        dd = min(seg_lows[k], seg_lows[k + 1], seg_lows[k + 2])
+        gg = max(seg_highs[k], seg_highs[k + 1], seg_highs[k + 2])
+        nxt = None
+        j = last + 1
+        while j < m:
+            endp = price[j + 1]
+            if dd <= endp <= gg:
+                dd = min(dd, seg_lows[j]); gg = max(gg, seg_highs[j])
+                last = j; j += 1
+                continue
+            r = j + 1
+            if endp < dd:
+                if r < m and price[r + 1] >= dd:
+                    dd = min(dd, seg_lows[j], seg_lows[r])
+                    gg = max(gg, seg_highs[j], seg_highs[r])
+                    last = r; j = r + 1
+                    continue
+            else:
+                if r < m and price[r + 1] <= gg:
+                    dd = min(dd, seg_lows[j], seg_lows[r])
+                    gg = max(gg, seg_highs[j], seg_highs[r])
+                    last = r; j = r + 1
+                    continue
+            nxt = r
+            break
+        out.append({'k': k, 'last': last + 1, 'zd': zd, 'zg': zg,
+                    'gg': gg, 'dd': dd, 'segs': last - k + 1, 'ext': 1})
+        if nxt is None:
+            break
+        k = nxt
     return out
 
 
-def _extended(a, b, segs, rows):
+def _extended(a, b, segs, rows=None):
     """后一中枢波动是否回到前一中枢震荡区间（中枢扩展 → 盘整）。
 
     2026-12-27 用户裁定：两中枢是否独立/重叠按「中枢震荡区间」[dd,gg] 判，
     不再只看 [zd,zg]——即便 [zd,zg] 不重叠，只要后一中枢的震荡触及前一中枢的
     震荡区间（含边界），两中枢即视为重叠 → 盘整。
     下跌要求后一中枢不回到前一中枢震荡下沿 dd；上涨要求不回到前一中枢震荡上沿 gg。
-    窗口取前一中枢末端点K线到后一中枢末端点K线（含后一中枢自身震荡）。"""
-    if not segs or not rows:
+    回抽按次级别段端点判定，不看盘中 K 线极值（例: 000963 反抽段端点 37.16 未触及
+    dd 38.00 → 不回抽）；窗口 = 前一中枢末端点(不含) 到后一中枢末端点(含) 的段端点。"""
+    if not segs:
         return False
     try:
-        pa = int(segs[int(a['last'])][0])
-        pb = int(segs[int(b['last'])][0])
-    except (IndexError, KeyError, TypeError, ValueError):
+        ia = int(a['last'])
+        ib = int(b['last'])
+    except (KeyError, TypeError, ValueError):
         return False
-    lo = max(0, min(pa, pb))
-    hi = min(len(rows) - 1, max(pa, pb))
-    if lo > hi:
+    if ib <= ia:
         return False
-    seg = rows[lo:hi + 1]
+    hi = min(ib, len(segs) - 1)
+    prices = [float(segs[i][2]) for i in range(ia + 1, hi + 1)]
+    if not prices:
+        return False
     if float(b['gg']) < float(a['dd']):
-        return max(float(r['h']) for r in seg) >= float(a['dd'])
+        return max(prices) >= float(a['dd'])
     if float(b['dd']) > float(a['gg']):
-        return min(float(r['l']) for r in seg) <= float(a['gg'])
+        return min(prices) <= float(a['gg'])
     return False
 
 
@@ -584,11 +627,13 @@ def classify_segment(rows, lo, hi, bio=None, level='seg', endpoint_price_consist
     返回 {'类型': '趋势'|'盘整', '依据': str, '中枢': 严格中枢列表,
           '节点': 段内标准线段端点序列}
     类型⇒算法对应(由调用方执行): 趋势→A链(tq), 盘整→B链或C链(或关系)
-    中枢严格口径 (czsc/chan.py, 2026-12-18 用户裁定):
+    中枢严格口径 (2026-12-27 用户裁定, 见 cen_strict):
       顺序扫描, 连续 3 段重叠成中枢: ZG=min(三段各自高点), ZD=max(三段各自低点);
-      延伸只更新 gg/dd 与 last, ZD/ZG 由最早成中枢的前 3 段固定, 不随延伸变化;
-      2026-12-27 用户裁定：段数 >= 4 时首段作进入段，首个中枢从第 2 段起扫（见 cen_strict）。
-    2026-12-27 用户裁定：相邻中枢是否独立按**震荡区间 [dd,gg]** 判（含边界触及即重叠→盘整）。
+      段数 >= 4 时首段作进入段，首个中枢从第 2 段起扫；
+      延伸用回抽确认: 端点留在 [dd,gg] 内并入，离开后反抽不回 dd/gg 即确认离开
+      （3卖/3买），离开段不计入 dd/gg；ZD/ZG 由最早成中枢的前 3 段固定。
+    2026-12-27 用户裁定：相邻中枢是否独立按**震荡区间 [dd,gg]** 判（含边界触及即重叠→盘整），
+    回抽按段端点判定（_extended）。
     level: 'seg'(默认, 标准线段) | 'bi'(本级别一笔=次级别完整走势, 以笔为元件)
            | 'segseg'(线段级走势=段之段, 起点来自走势端点时必须用它)
            默认路径与改动前逐字节等价; 'bi'/'segseg' 仅在显式传参时生效"""
