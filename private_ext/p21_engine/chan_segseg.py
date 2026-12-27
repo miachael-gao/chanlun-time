@@ -603,8 +603,8 @@ _NEST_BAR_TOL = 3
 
 # BSP 类型 → 卡面/证据文案（2026-12-18 用户裁定：去掉 _nature_of 自研的趋势/盘整
 # 判定，纯按 chan.py BSP type 直译）。vendor T1（type=1）已改为严格趋势定义：
-# 线段内至少 2 个同级别中枢、同向不重叠、两中枢间不回到前一中枢区间；
-# 不满足落 T1P（type=1p，treat_pz_bsp1，盘整背驰）。
+# 线段内至少 2 个同级别中枢、震荡区间 [dd,gg] 同向不重叠（不触及）、
+# 且两中枢间不回到前一中枢震荡区间；不满足落 T1P（type=1p，treat_pz_bsp1，盘整背驰）。
 _TYPE_NATURE = {
     "1": "趋势背驰",
     "1p": "盘整背驰",
@@ -993,7 +993,9 @@ def chan_structure(
       strokes  = kl.bi_list（is_strict + 合并K线 span>=4）
       segments = kl.seg_list（CSegListChan 特征序列）
       centers  = kl.segzs_list（线段级中枢：low=zd/high=zg/peak_low=dd/peak_high=gg）
-      structure_kind = 线段中枢 >=2 且全部同向不重叠 → 趋势，否则盘整
+      structure_kind = 线段中枢 >=2 且同向、震荡区间[dd,gg]不重叠（不触及）、
+                       且后中枢未回抽进前中枢震荡区间 → 趋势，否则盘整
+      2026-12-27 用户裁定：走势类型判定与 chan_struct.classify 同口径（按 [dd,gg]）。
       second_bs = 笔级 BSP 中 type='2' 的严格二买/二卖（with_bsp=True 时）
     """
     rows = _norm_bsp_rows(bars)
@@ -1068,20 +1070,32 @@ def chan_structure(
     if len(centers) < 2:
         structure_kind, structure_reason = "盘整", "独立中枢<2"
     else:
-        dirs = []
+        ovl_n = 0
+        ext_n = 0
         for a, b in zip(centers, centers[1:]):
-            if b["zg"] < a["zd"]:
-                dirs.append(-1)
-            elif b["zd"] > a["zg"]:
-                dirs.append(1)
+            down = b["gg"] < a["dd"]
+            up = b["dd"] > a["gg"]
+            if not (down or up):
+                ovl_n += 1
+                continue
+            lo = min(int(a["raw_end"]), int(b["raw_end"]))
+            hi = max(int(a["raw_end"]), int(b["raw_end"]))
+            seg_rows = rows[lo:hi + 1] if lo >= 0 else []
+            if down:
+                if any(float(r["h"]) >= a["dd"] for r in seg_rows):
+                    ext_n += 1
             else:
-                dirs.append(0)
-        if dirs and all(d == dirs[0] and d != 0 for d in dirs):
+                if any(float(r["l"]) <= a["gg"] for r in seg_rows):
+                    ext_n += 1
+        if ovl_n == 0 and ext_n == 0:
             structure_kind = "趋势"
             structure_reason = "{}个同向不重叠独立中枢".format(len(centers))
+        elif ext_n > 0:
+            structure_kind = "盘整"
+            structure_reason = "{}中枢间回抽进前一中枢(中枢扩展)x{}".format(len(centers), ext_n)
         else:
             structure_kind = "盘整"
-            structure_reason = "{}中枢但不同向/有重叠".format(len(centers))
+            structure_reason = "{}中枢震荡区间重叠x{}".format(len(centers), ovl_n)
 
     second_bs: List[Dict[str, Any]] = []
     if with_bsp:

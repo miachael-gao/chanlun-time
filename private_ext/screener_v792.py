@@ -570,7 +570,17 @@ TENCENT_GAP_FILL = os.environ.get("CHANLUN_TENCENT_GAP_FILL", "1").strip() != "0
 #   改动：整段跳过分支改用 _skip_plan 的 reuse 并入 entries——只补索引缺失的票，已有登记
 #   的字段不覆盖；合并前两层浅拷贝，不就地改 skip_plan["idx"]（partial 分支仍读原值）。
 #   与「按票跳过」分支同口径（path=index_reuse 那条）。取数与选股口径零改动。
-ENGINE_VERSION = "v7.97i"   # ★v7.97i（2026-12-20 用户裁定，同步交易师 68b）：笔切断判据由「粗算天差>1 且跳空>35%」
+ENGINE_VERSION = "v7.97k"   # ★v7.97k（2026-12-27 用户裁定）：结构层（chan.py）趋势/盘整同步改按
+                            #   中枢**震荡区间 [dd,gg]**（不重叠不触及 + 无回抽扩展）：vendor
+                            #   BSPointList._inner_trend（T1/T1P）、chan_segseg.chan_structure
+                            #   structure_kind、bs_points._trend_divergence_type；结构分
+                            #   SCORING_VERSION→structure.p18.chanpy-ddgg-classify。
+                            # ★v7.97j（2026-12-27 用户裁定）：A链形态 classify 的「同向不重叠/中枢扩展」
+                            #   改按中枢**震荡区间 [dd,gg]** 判（含边界触及即重叠→盘整），
+                            #   不再只看 [zd,zg]。600060 20.56→31.30 笔级两中枢
+                            #   [21.74,23.10]/[24.96,28.38] 的震荡区间 [20.56,28.38]/[24.17,31.30]
+                            #   重叠（24.17≤28.38）→ 判盘整，A 单链拦截（B 父子链保留）。
+                            # ★v7.97i（2026-12-20 用户裁定，同步交易师 68b）：笔切断判据由「粗算天差>1 且跳空>35%」
                             #   改为「非相邻交易日 + 跳空>35%」，相邻交易日形态白名单（周末/长假/调休）不切断；
                             #   600873 2011-04-08 48.16 恢复为笔端点，000981 2022-02-25 仍切断；
                             #   pens/seg/segseg/选股结果随之变化，bundle30 全量失效重建。

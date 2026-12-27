@@ -45,7 +45,7 @@ BSP_TOL = 3
 LEVEL_RANK = {"segseg": 3, "seg": 2, "bi": 1}
 LEVEL_CN = {"segseg": "走势", "seg": "线段", "bi": "笔"}
 # 口径版本：权重表/维度变化时 bump，避免读到旧权重的结构分缓存
-SCORING_VERSION = "structure.p17.chanpy-inner-classify"
+SCORING_VERSION = "structure.p18.chanpy-ddgg-classify"
 # 只判近期结构：限制参与计算的最近日线根数（0=不限制）：800 根≈3 年
 STRUCTURE_MAX_BARS = 800
 # 背驰窗口：全量或 ≥2000 根（800 根会把长级别背驰截断成反向记录）
@@ -152,7 +152,8 @@ def _divergence_component(group: List[Dict[str, Any]]) -> Dict[str, Any]:
     笔级趋势背驰 15 / 笔级盘整背驰 11；二类、三类无背驰率记 0。
     2026-12-18 用户裁定：去掉 _nature_of 自研判定，nature 直接由 chan.py type 直译
     （1→趋势背驰、1p→盘整背驰）；vendor 的 T1 已改为严格趋势定义（线段内至少 2 个
-    同级别中枢、同向不重叠、两中枢之间不回到前一中枢区间），不满足落 T1P。
+    同级别中枢、同向且震荡区间 [dd,gg] 不重叠（不触及）、两中枢之间不回到前一中枢震荡区间），
+    不满足落 T1P。
     档位按 type 取；组内取最强档，同档保留级别更高者。
     """
     div = [p for p in group if p.get("type") in ("1", "1p")]

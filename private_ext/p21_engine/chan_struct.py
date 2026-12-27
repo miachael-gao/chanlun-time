@@ -4,8 +4,8 @@
 
 严格缠论管线：笔(完整状态机) → 标准线段(特征序列分型) → 中枢(三段重叠, 严格定义) → 走势类型
 走势类型判定严格按中枢定义：
-    趋势 = ≥2 个同向且区间不重叠的独立中枢(中枢延伸不计数)
-    盘整 = 独立中枢 < 2 (含中枢延伸)
+    趋势 = ≥2 个同向且震荡区间 [dd,gg] 不重叠（不触及）的独立中枢(中枢延伸不计数)
+    盘整 = 独立中枢 < 2 (含中枢延伸 / 震荡区间重叠 / 回抽进前一中枢震荡区间)
 对外主接口：
     classify_segment(rows, lo, hi[, bio])   一段走势的形态判定 → {'类型','依据','中枢','节点'}
     seg_of(rows, lo, hi[, bio])             段内标准线段端点序列(强制 lo/hi 端点)
@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
+sys.path.insert(0, r'c:\Users\gaogigi\Documents\trae_projects\.trae\skills\lf6-zhongshu-check\scripts')
 sys.path.insert(0, str(_HERE))
 from chan_bi_fml import build_bi_fml, build_bi_fml_ex   # noqa: E402
 
@@ -476,13 +477,13 @@ def cen_strict(seq):
 
 
 def _extended(a, b, segs, rows):
-    """后一中枢波动是否回到前一中枢区间（中枢扩展 → 盘整）。
+    """后一中枢波动是否回到前一中枢震荡区间（中枢扩展 → 盘整）。
 
-    与结构层 chan_segseg._trend_broken 同口径（2026-12-18 用户裁定）：
-    下跌要求后一中枢波动不回到前一中枢下沿 zd；上涨要求不回到前一中枢上沿 zg。
-    窗口取前一中枢末端点K线到后一中枢末端点K线（含后一中枢自身震荡）：
-    这段里最高价 >= 前一中枢 zd（上涨: 最低价 <= 前一中枢 zg）即判中枢扩展。
-    """
+    2026-12-27 用户裁定：两中枢是否独立/重叠按「中枢震荡区间」[dd,gg] 判，
+    不再只看 [zd,zg]——即便 [zd,zg] 不重叠，只要后一中枢的震荡触及前一中枢的
+    震荡区间（含边界），两中枢即视为重叠 → 盘整。
+    下跌要求后一中枢不回到前一中枢震荡下沿 dd；上涨要求不回到前一中枢震荡上沿 gg。
+    窗口取前一中枢末端点K线到后一中枢末端点K线（含后一中枢自身震荡）。"""
     if not segs or not rows:
         return False
     try:
@@ -495,25 +496,26 @@ def _extended(a, b, segs, rows):
     if lo > hi:
         return False
     seg = rows[lo:hi + 1]
-    if float(b['zg']) < float(a['zd']):
-        return max(float(r['h']) for r in seg) >= float(a['zd'])
-    if float(b['zd']) > float(a['zg']):
-        return min(float(r['l']) for r in seg) <= float(a['zg'])
+    if float(b['gg']) < float(a['dd']):
+        return max(float(r['h']) for r in seg) >= float(a['dd'])
+    if float(b['dd']) > float(a['gg']):
+        return min(float(r['l']) for r in seg) <= float(a['gg'])
     return False
 
 
 def classify(merged, segs=None, rows=None):
-    """走势类型(czsc 严格中枢定义):
-    趋势 = 严格中枢序列相邻每对都同向、[zd,zg] 不重叠、且后一中枢震荡不回抽进前一中枢区间;
-    否则 = 盘整(中枢区间重叠 / 回抽进前一中枢即中枢扩展)。"""
+    """走势类型(czsc 严格中枢定义 + 2026-12-27 震荡区间口径):
+    趋势 = 严格中枢序列相邻每对都同向、震荡区间 [dd,gg] 不重叠（含边界不触及）、
+           且后一中枢震荡不回抽进前一中枢震荡区间；
+    否则 = 盘整(震荡区间重叠 / 回抽进前一中枢即中枢扩展)。"""
     if len(merged) < 2:
         return '盘整', '独立中枢<2'
     n = len(merged)
     ext_n = 0
     overlap_n = 0
     for a, b in zip(merged, merged[1:]):
-        down = float(b['zg']) < float(a['zd'])
-        up = float(b['zd']) > float(a['zg'])
+        down = float(b['gg']) < float(a['dd'])
+        up = float(b['dd']) > float(a['gg'])
         if not (down or up):
             overlap_n += 1
             continue
@@ -522,7 +524,7 @@ def classify(merged, segs=None, rows=None):
     if ext_n:
         return '盘整', f'{n}中枢间回抽进前一中枢(中枢扩展)x{ext_n}'
     if overlap_n:
-        return '盘整', f'{n}中枢区间重叠x{overlap_n}'
+        return '盘整', f'{n}中枢震荡区间重叠x{overlap_n}'
     return '趋势', f'{n}个同向不重叠独立中枢'
 
 
@@ -581,6 +583,7 @@ def classify_segment(rows, lo, hi, bio=None, level='seg', endpoint_price_consist
     中枢严格口径 (czsc/chan.py, 2026-12-18 用户裁定):
       顺序扫描, 连续 3 段重叠成中枢: ZG=min(三段各自高点), ZD=max(三段各自低点);
       延伸只更新 gg/dd 与 last, ZD/ZG 由最早成中枢的前 3 段固定, 不随延伸变化。
+    2026-12-27 用户裁定：相邻中枢是否独立按**震荡区间 [dd,gg]** 判（含边界触及即重叠→盘整）。
     level: 'seg'(默认, 标准线段) | 'bi'(本级别一笔=次级别完整走势, 以笔为元件)
            | 'segseg'(线段级走势=段之段, 起点来自走势端点时必须用它)
            默认路径与改动前逐字节等价; 'bi'/'segseg' 仅在显式传参时生效"""

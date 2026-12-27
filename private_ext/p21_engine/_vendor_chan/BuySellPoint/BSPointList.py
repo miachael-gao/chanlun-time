@@ -184,18 +184,19 @@ class CBSPointList(Generic[LINE_TYPE, LINE_LIST_TYPE]):
 
     @staticmethod
     def _inner_trend(zs_lst) -> bool:
-        """严格趋势判定（2026-12-18 用户裁定，与数字层 chan_struct.classify 同口径）：
+        """严格趋势判定（2026-12-18 用户裁定；2026-12-27 用户裁定改按震荡区间 [dd,gg]，
+        与数字层 chan_struct.classify 同口径）：
 
-        严格中枢序列相邻每对都同向、区间不重叠，且两中枢之间（跳过离开 a 的笔，
-        从 b 第一笔起至 b 最后一笔，含 b 自身震荡）价格未回到前一中枢区间
-        （下跌 < a.low，上涨 > a.high）。
+        严格中枢序列相邻每对都同向、震荡区间 [dd,gg] 不重叠（含边界不触及），
+        且两中枢之间（跳过离开 a 的笔，从 b 第一笔起至 b 最后一笔，含 b 自身震荡）
+        价格未回到前一中枢震荡区间（下跌 < a.dd，上涨 > a.gg，边界触及即非趋势）。
         满足才落 T1（趋势背驰），否则落 treat_pz_bsp1（T1P 盘整背驰）。
         """
         if len(zs_lst) < 2:
             return False
         for a, b in zip(zs_lst, zs_lst[1:]):
-            down = b.high < a.low
-            up = b.low > a.high
+            down = b.peak_high < a.peak_low
+            up = b.peak_low > a.peak_high
             if not (down or up):
                 return False
             mx, mn = float('-inf'), float('inf')
@@ -207,9 +208,9 @@ class CBSPointList(Generic[LINE_TYPE, LINE_LIST_TYPE]):
                 mx = max(mx, cur._high())
                 mn = min(mn, cur._low())
                 cur = cur.next
-            if down and mx >= a.low:
+            if down and mx >= a.peak_low:
                 return False
-            if up and mn <= a.high:
+            if up and mn <= a.peak_high:
                 return False
         return True
 

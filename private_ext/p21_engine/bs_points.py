@@ -389,8 +389,8 @@ def _center_span(segs, c, end_seg=None):
 def _trend_divergence_type(centers, ep, segs=None, rows=None):
     """趋势背驰 vs 盘整背驰（2026-12-18 用户裁定：与 chan_struct.classify 同口径，最标准）：
 
-    截至当前离开中枢 ci 的严格中枢序列，相邻每对都同向不重叠、且无中枢扩展
-    （两中枢间回抽进前一中枢区间，见 chan_struct._extended）→ 趋势背驰；
+    截至当前离开中枢 ci 的严格中枢序列，相邻每对都同向、震荡区间[dd,gg]不重叠（不触及）、
+    且无中枢扩展（两中枢间回抽进前一中枢震荡区间，见 chan_struct._extended）→ 趋势背驰；
     中枢数 < 2、有重叠对或有扩展 → 盘整背驰。
     """
     ci = ep['center_idx']
@@ -398,8 +398,8 @@ def _trend_divergence_type(centers, ep, segs=None, rows=None):
     if len(seq) < 2:
         return '盘整背驰'
     for a, b in zip(seq, seq[1:]):
-        down = float(b['zg']) < float(a['zd'])
-        up = float(b['zd']) > float(a['zg'])
+        down = float(b['gg']) < float(a['dd'])
+        up = float(b['dd']) > float(a['gg'])
         if not (down or up):
             return '盘整背驰'
         if cs._extended(a, b, segs, rows):
