@@ -570,7 +570,12 @@ TENCENT_GAP_FILL = os.environ.get("CHANLUN_TENCENT_GAP_FILL", "1").strip() != "0
 #   改动：整段跳过分支改用 _skip_plan 的 reuse 并入 entries——只补索引缺失的票，已有登记
 #   的字段不覆盖；合并前两层浅拷贝，不就地改 skip_plan["idx"]（partial 分支仍读原值）。
 #   与「按票跳过」分支同口径（path=index_reuse 那条）。取数与选股口径零改动。
-ENGINE_VERSION = "v7.97k"   # ★v7.97k（2026-12-27 用户裁定）：结构层（chan.py）趋势/盘整同步改按
+ENGINE_VERSION = "v7.97l"   # ★v7.97l（2026-12-27 用户裁定）：数字层首个中枢严格按缠论定义取
+                            #   「最先出现的 zd/zg」——段数 >= 4 时首段作进入段，cen_strict 从
+                            #   第 2 段起扫（3 段走势仍从第 1 段起）；000963 47.36 后首中枢由
+                            #   [39.09,43.78] 改为 [39.09,40.49]，600060 20.56→31.30 首中枢
+                            #   [21.74,23.10] 不变（dd 20.56→20.80），两者仍判盘整。
+                            # ★v7.97k（2026-12-27 用户裁定）：结构层（chan.py）趋势/盘整同步改按
                             #   中枢**震荡区间 [dd,gg]**（不重叠不触及 + 无回抽扩展）：vendor
                             #   BSPointList._inner_trend（T1/T1P）、chan_segseg.chan_structure
                             #   structure_kind、bs_points._trend_divergence_type；结构分

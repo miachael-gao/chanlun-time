@@ -463,14 +463,18 @@ def scan_centers(seg_lows, seg_highs, start=0):
 def cen_strict(seq):
     """中枢(czsc/chan.py 严格定义, 2026-12-18 用户裁定): 规则见 scan_centers。
     seq = [(idx,'H'/'L',price)], 段 j = (seq[j], seq[j+1]), 段高/段低 = 两端价的大/小;
-    返回 [{'k','last','zd','zg','gg','dd','segs','ext'}], k/last 为端点下标。"""
+    返回 [{'k','last','zd','zg','gg','dd','segs','ext'}], k/last 为端点下标。
+    2026-12-27 用户裁定：首个中枢严格按缠论定义取「最先出现的 zd/zg」——
+    段数 >= 4 时首段作进入段，从第 2 段起扫；只有 3 段走势才从第 1 段起扫
+    （与 chan_segseg.segseg_structure 的 i_ss 同口径）。"""
     n = len(seq)
     if n < 4:
         return []
     seg_lows = [min(float(seq[j][2]), float(seq[j + 1][2])) for j in range(n - 1)]
     seg_highs = [max(float(seq[j][2]), float(seq[j + 1][2])) for j in range(n - 1)]
+    start = 1 if len(seg_lows) >= 4 else 0
     out = []
-    for c in scan_centers(seg_lows, seg_highs):
+    for c in scan_centers(seg_lows, seg_highs, start=start):
         out.append({'k': c['k'], 'last': c['last'] + 1, 'zd': c['zd'], 'zg': c['zg'],
                     'gg': c['gg'], 'dd': c['dd'], 'segs': c['last'] - c['k'] + 1, 'ext': 1})
     return out
@@ -582,7 +586,8 @@ def classify_segment(rows, lo, hi, bio=None, level='seg', endpoint_price_consist
     类型⇒算法对应(由调用方执行): 趋势→A链(tq), 盘整→B链或C链(或关系)
     中枢严格口径 (czsc/chan.py, 2026-12-18 用户裁定):
       顺序扫描, 连续 3 段重叠成中枢: ZG=min(三段各自高点), ZD=max(三段各自低点);
-      延伸只更新 gg/dd 与 last, ZD/ZG 由最早成中枢的前 3 段固定, 不随延伸变化。
+      延伸只更新 gg/dd 与 last, ZD/ZG 由最早成中枢的前 3 段固定, 不随延伸变化;
+      2026-12-27 用户裁定：段数 >= 4 时首段作进入段，首个中枢从第 2 段起扫（见 cen_strict）。
     2026-12-27 用户裁定：相邻中枢是否独立按**震荡区间 [dd,gg]** 判（含边界触及即重叠→盘整）。
     level: 'seg'(默认, 标准线段) | 'bi'(本级别一笔=次级别完整走势, 以笔为元件)
            | 'segseg'(线段级走势=段之段, 起点来自走势端点时必须用它)
