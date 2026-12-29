@@ -203,12 +203,13 @@ def segseg_structure(rows: List[Dict[str, Any]],
 
     bis = _build_bis(ends)
     segs = _seg_list(ends)
-    if len(segs) < 4:
+    # 与交易师 70ad P3（段计数>=3）对齐：3 条线段即可构造走势段
+    if len(segs) < 3:
         return {"seg_count": len(segs), "segseg": [], "points": []}
 
     if segs and getattr(segs[0], "_is_fml", False):
         segs = _fix_fml_seg_objects(segs, ends)
-        if len(segs) < 4:
+        if len(segs) < 3:
             return {"seg_count": len(segs), "segseg": [], "points": [], "zs_last": None}
         segsegs = _run_seg_list(_segs_to_bis(segs, ends))
     else:
