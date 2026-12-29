@@ -56,11 +56,11 @@ _PENDING: Dict[str, Tuple[Dict[str, Any], str]] = {}
 _PENDING_MAX = max(1, int(os.environ.get("CHANLUN_STRUCT_CACHE_BATCH", "256") or "256"))
 
 # bundle 版本号（与 screener_v792.POOL_CACHE_VERSION 联动；变更时同步升版让全量失效）
-# v7.97i：笔切断同步交易师 68b（相邻交易日形态白名单防除权误切），
-#         pens / seg / segseg / 父层池缓存内容变化，同步升 bundle30 / v7.97i 让旧结构缓存整体失效。
-STRUCT_CACHE_BUNDLE_VERSION = "bundle30"
+# v7.97q：segseg 9.5 整窗口极值重扫 + 三线段门槛 len(segs)<3，
+#         pens / seg / segseg / 父层池缓存内容变化，同步升 bundle31 / v7.97q 让旧结构缓存整体失效。
+STRUCT_CACHE_BUNDLE_VERSION = "bundle31"
 # 引擎版本（与 screener_v792.ENGINE_VERSION 联动；口径变更时升版）
-STRUCT_CACHE_ENGINE_VERSION = "v7.97i"
+STRUCT_CACHE_ENGINE_VERSION = "v7.97q"
 
 # build_bundle 中可缓存的产物键（不含 rows / asof —— 这俩每次从事实源取）
 CACHEABLE_KEYS = [

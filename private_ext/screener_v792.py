@@ -570,7 +570,11 @@ TENCENT_GAP_FILL = os.environ.get("CHANLUN_TENCENT_GAP_FILL", "1").strip() != "0
 #   改动：整段跳过分支改用 _skip_plan 的 reuse 并入 entries——只补索引缺失的票，已有登记
 #   的字段不覆盖；合并前两层浅拷贝，不就地改 skip_plan["idx"]（partial 分支仍读原值）。
 #   与「按票跳过」分支同口径（path=index_reuse 那条）。取数与选股口径零改动。
-ENGINE_VERSION = "v7.97o"   # ★v7.97o（2026-12-27 用户拍板 A）：恢复 skip-first 口径：
+ENGINE_VERSION = "v7.97q"   # ★v7.97q（2026-12-29）：segseg 两层口径对齐交易师 70ad：
+                            #   ① 缺口合并后补 9.5 整窗口极值重扫（300255/300263 周线、300278 日线）；
+                            #   ② 早退门槛 len(segs)<4→<3（301213 周线 3 段可出 2 条 segseg）；
+                            #   POOL_CACHE_VERSION 升 bundle31 使旧 segseg 池缓存整体失效重建。
+                            # ★v7.97o（2026-12-27 用户拍板 A）：恢复 skip-first 口径：
                             #   段数>=4 首段作进入段(k=1)，仅3段从第1段起(k=0)；
                             #   形态门 _amorph / 中枢构建同步回 v7.97o，v7.97p 的8只A链名单作废。
                             # ★v7.97p（已撤回）：曾改为从第1段起扫(k=0)，与FML 95ag/96ak v7.97o错位。
@@ -1041,7 +1045,10 @@ POOL_CACHE_DIR = DATA_DIR / "pool_cache"
 POOL_CACHE_CHUNKS = 16
 # v7.94r：build_bundle 新增 pens_weekly 字段，旧 bundle1 缓存缺该键会让 analyze
 #   直接 KeyError（全市场 907 只全报错）。bundle 结构变更必须同步升版本号以整体失效。
-POOL_CACHE_VERSION = "bundle30"   # v7.97i（2026-12-20）：笔切断同步交易师 68b（相邻交易日形态白名单防除权误切），
+POOL_CACHE_VERSION = "bundle31"   # v7.97q（2026-12-29）：segseg 9.5 整窗口极值重扫 + 三线段门槛
+                                  #   len(segs)<3，segseg_daily / segseg_primary / 父层池内容变化 →
+                                  #   全量重建；bundle30 及更早不再复用。
+                                  # 上一版 bundle30（v7.97i，2026-12-20）：笔切断同步交易师 68b（相邻交易日形态白名单防除权误切），
                                   #   pens / seg_daily / seg_weekly / segseg_daily / seg_primary /
                                   #   segseg_primary 与父层池内容变化 → 全量重建；bundle29 及更早不再复用。
                                   # 上一版 bundle29（v7.97h，2026-12-20）：走势层输入段改走 6.x 修订后的段
