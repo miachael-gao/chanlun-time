@@ -511,11 +511,12 @@ def cen_strict(seq):
 
 def classify(merged, segs=None, rows=None):
     """走势类型(缠中说禅走势中枢中心定理二, 2026-12-27 用户选 A):
-    相邻同级别中枢:
-      后GG < 前DD → 下跌及其延续;
-      后DD > 前GG → 上涨及其延续;
-      其余(后ZG<前ZD且后GG>=前DD / 后ZD>前ZG且后DD<=前GG / 区间直接重叠)
-      → 形成高级别走势中枢, 本级别判盘整。
+    相邻同级别中枢按「中枢实际震荡区间 [vol_lo, vol_hi]」判定 (2026-12-29 A链判趋势改口径):
+      vol_lo/vol_hi 由 classify_segment() 基于中枢 span 内次级别元件端点极值计算(含 dd/gg 兜底);
+      未带 vol_lo/vol_hi 的旧 dict 自动回退到 dd/gg;
+      后VH < 前VL → 下跌及其延续;
+      后VL > 前VH → 上涨及其延续;
+      其余(区间直接重叠/交叉) → 形成高级别走势中枢, 本级别判盘整。
     趋势 = 相邻每对都同向延续(全为下跌延续或全为上涨延续); 否则 = 盘整。"""
     if len(merged) < 2:
         return '盘整', '独立中枢<2'
@@ -523,9 +524,13 @@ def classify(merged, segs=None, rows=None):
     dirs = []
     bad = 0
     for a, b in zip(merged, merged[1:]):
-        if float(b['gg']) < float(a['dd']):
+        a_lo = float(a.get('vol_lo', a['dd']))
+        a_hi = float(a.get('vol_hi', a['gg']))
+        b_lo = float(b.get('vol_lo', b['dd']))
+        b_hi = float(b.get('vol_hi', b['gg']))
+        if b_hi < a_lo:
             dirs.append(-1)
-        elif float(b['dd']) > float(a['gg']):
+        elif b_lo > a_hi:
             dirs.append(1)
         else:
             bad += 1
