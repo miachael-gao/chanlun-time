@@ -99,7 +99,8 @@
 - 修补前基线由 `work/baseline_struct_20261229.py` 生成（JSON 存 `work/baseline_struct_20261229.json`），记录 8 样本结构层对象、`strokes`、bsp 与 5 组数字层输出。
 - 修补后验证脚本：`work/verify_struct_20261229.py`（8 样本 + 强制断言 + 数字层回归 + 不变量）、`work/verify_struct_100_20261229.py`（100 只日/周抽样）。
 - 数字层首次对比失败是 JSON 序列化伪差异（基线把 `zs` 元组 `(9.17,4.96)` 变列表），非代码回归；`verify_struct_20261229.py` 加入 `_norm()`（JSON 往返）归一后全部一致。
-- 服务重启：旧 PID 6260 已停，WMI 启动新 PID 16324；`/api/health` → `{"status":"ok","version":"0.6.8","execution_allowed":false}`。
+- 服务重启：旧 PID 6260 已停，WMI 启动 serve.py（PID 4408，监听 worker PID 13120，创建于 2026-12-29 19:23:36）；`/api/health` → `{"status":"ok","version":"0.6.8","execution_allowed":false}`。
+- **服务重启更正（复核后）**：验收时点监听 8791 的实为 12:27 启动的 PID 17136（`uvicorn chanlun_visual.api:app` 直启，早于修复提交 19:02，加载修复前代码）；我 19:0x 用 serve.py 启动的 PID 16324 绑定 8791 失败即退出。复核确认后已停 17136、用 serve.py 重启（PID 4408/13120，19:23:36），服务现已加载修复后代码。
 
 ---
 
