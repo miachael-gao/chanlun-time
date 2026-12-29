@@ -314,6 +314,27 @@ def segseg_structure(rows: List[Dict[str, Any]],
                 nxt["start_price"] = round(x_price, 2)
                 nxt["start_want_high"] = True  # 起点变为高点
 
+    # 9.5) 缺口合并后整窗口极值重扫（与交易师 70ad v7.96r 同口径）
+    #   缺口合并只把端点移到缺口极值，未按扩展后的完整 [start_bar, end_bar] 重新取极值，
+    #   会残留旧窗口确认点（300255 周线 15.55→9.74、300263 周线 25.92→9.02、
+    #   300278 日线 17.99→21.88）。这里统一按最终窗口重扫首尾，并以 dir 重写方向标记。
+    for ss in out_segseg:
+        up = ss["dir"] == "up"
+        lo_bar, hi_bar = sorted((ss["start_bar"], ss["end_bar"]))
+        s_bar2, s_price = _extreme_in(rows, lo_bar, hi_bar, want_high=not up)
+        e_bar2, e_price = _extreme_in(rows, lo_bar, hi_bar, want_high=up)
+        # 保护：重扫后时间顺序必须合法（起点严格早于终点），否则回退重扫前值
+        if s_bar2 < e_bar2:
+            ss["start_bar"] = s_bar2
+            ss["end_bar"] = e_bar2
+            ss["start_day"] = rows[s_bar2].get("d")
+            ss["end_day"] = rows[e_bar2].get("d")
+            ss["start_price"] = round(s_price, 2)
+            ss["end_price"] = round(e_price, 2)
+            # 必须按走势方向重写，不能沿用合并前的 start/end_want_high
+            ss["start_want_high"] = not up
+            ss["end_want_high"] = up
+
     # 由合并后的 out_segseg 生成主锚点 points（首尾端点）
     for ss in out_segseg:
         if not points or points[-1]["bar"] != ss["start_bar"]:
