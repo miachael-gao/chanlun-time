@@ -30,13 +30,15 @@ _VENDOR = Path(__file__).resolve().parent / "_vendor_chan"
 if str(_VENDOR) not in sys.path:
     sys.path.insert(0, str(_VENDOR))
 
-from Common.CEnum import DATA_FIELD, FX_TYPE, KLINE_DIR, KL_TYPE  # noqa: E402
+from Common.CEnum import BI_DIR, LEFT_SEG_METHOD, SEG_TYPE, DATA_FIELD, FX_TYPE, KLINE_DIR, KL_TYPE  # noqa: E402
 from Common.CTime import CTime  # noqa: E402
 from KLine.KLine_Unit import CKLine_Unit  # noqa: E402
 from KLine.KLine import CKLine  # noqa: E402
 from KLine.KLine_List import CKLine_List, cal_seg, update_zs_in_seg  # noqa: E402
 from ChanConfig import CChanConfig  # noqa: E402
 from Bi.Bi import CBi  # noqa: E402
+from Seg.Seg import CSeg  # noqa: E402
+from Seg.SegListComm import FindPeakBi  # noqa: E402
 from Seg.SegListChan import CSegListChan  # noqa: E402
 from Seg.SegConfig import CSegConfig  # noqa: E402
 from ZS.ZSList import CZSList  # noqa: E402
@@ -82,6 +84,103 @@ def _make_klc(price: float, idx: int, kind: str) -> CKLine:
     klc = CKLine(klu, idx=idx, _dir=KLINE_DIR.UP)
     klc.set_fx(FX_TYPE.TOP if kind == "H" else FX_TYPE.BOTTOM)
     return klc
+
+
+class _StructSegListChan(CSegListChan):
+    """结构层专用 CSegListChan：仅 chan_structure()/bsp_points_chan() 链路使用。
+
+    对应交易师 70ad：
+      4.5 PEAK 首段终价方向守卫；
+      6.0 线段方向-极点硬校验；
+      7.5 走势首段方向-极点硬校验（同一子类同时用于 seg/segseg/segsegseg）。
+    数字层 _run_seg_list() 继续使用原 CSegListChan，不得替换。
+    """
+
+    def _append_seg(self, bi_lst, start_idx, end_idx, is_sure, seg_dir, reason):
+        bi1 = bi_lst[start_idx]
+        bi2 = bi_lst[end_idx]
+        seg = CSeg(len(self.lst), bi1, bi2, is_sure=is_sure, seg_dir=seg_dir, reason=reason)
+        self.lst.append(seg)
+        if len(self.lst) >= 2:
+            self.lst[-2].next = seg
+            seg.pre = self.lst[-2]
+        seg.update_bi_list(bi_lst, start_idx, end_idx)
+        return seg
+
+    def _add_seg_dir_checked(self, bi_lst, start_idx, end_idx, is_sure, seg_dir, reason):
+        bi1 = bi_lst[start_idx]
+        bi2 = bi_lst[end_idx]
+        target_dir = bi2.dir if seg_dir is None else seg_dir
+        if bi1.dir != target_dir:
+            if start_idx < end_idx:
+                # 6.0/7.5：首子结构方向与线段/走势方向不一致 → 拆为两段
+                self._append_seg(
+                    bi_lst, start_idx, start_idx, False, bi1.dir, reason + "_dp_front"
+                )
+                self._append_seg(
+                    bi_lst, start_idx + 1, end_idx, False, target_dir, reason + "_dp_back"
+                )
+                return
+            target_dir = bi1.dir
+        self._append_seg(bi_lst, start_idx, end_idx, is_sure, target_dir, reason)
+
+    def collect_first_seg(self, bi_lst):
+        if len(bi_lst) < 3:
+            return
+        if self.config.left_method != LEFT_SEG_METHOD.PEAK:
+            return super().collect_first_seg(bi_lst)
+        high = max(bi._high() for bi in bi_lst)
+        low = min(bi._low() for bi in bi_lst)
+        if abs(high - bi_lst[0].get_begin_val()) >= abs(low - bi_lst[0].get_begin_val()):
+            peak_bi = FindPeakBi(bi_lst, is_high=True)
+            want_dir = BI_DIR.UP
+        else:
+            peak_bi = FindPeakBi(bi_lst, is_high=False)
+            want_dir = BI_DIR.DOWN
+        if peak_bi is None:
+            return
+        begin_val = bi_lst[0].get_begin_val()
+        peak_val = peak_bi.get_end_val()
+        # 4.5：首段终价必须沿首段方向突破起点
+        if want_dir == BI_DIR.UP and not peak_val > begin_val:
+            return
+        if want_dir == BI_DIR.DOWN and not peak_val < begin_val:
+            return
+        self._add_seg_dir_checked(
+            bi_lst, 0, peak_bi.idx, False, want_dir, "0seg_find"
+        )
+        self.collect_left_as_seg(bi_lst)
+
+    def try_add_new_seg(
+        self, bi_lst, end_bi_idx, is_sure=True, seg_dir=None,
+        split_first_seg=True, reason="normal",
+    ):
+        if len(self) == 0 and split_first_seg and end_bi_idx >= 3:
+            peak_bi = FindPeakBi(
+                bi_lst[end_bi_idx - 3::-1], bi_lst[end_bi_idx].is_down()
+            )
+            if peak_bi is not None and (
+                (
+                    peak_bi.is_down()
+                    and (peak_bi._low() < bi_lst[0]._low() or peak_bi.idx == 0)
+                )
+                or (
+                    peak_bi.is_up()
+                    and (peak_bi._high() > bi_lst[0]._high() or peak_bi.idx == 0)
+                )
+            ):
+                self.add_new_seg(
+                    bi_lst, peak_bi.idx, is_sure=False,
+                    seg_dir=peak_bi.dir, reason="split_first_1st",
+                )
+                self.add_new_seg(
+                    bi_lst, end_bi_idx, is_sure=False, reason="split_first_2nd",
+                )
+                return
+        bi1_idx = 0 if len(self) == 0 else self[-1].end_bi.idx + 1
+        self._add_seg_dir_checked(
+            bi_lst, bi1_idx, end_bi_idx, is_sure, seg_dir, reason
+        )
 
 
 def _build_bis(ends: List[Tuple[int, str, float]]) -> List[CBi]:
@@ -661,6 +760,8 @@ def _bsp_ctime(day: str) -> CTime:
 def _build_real_klc(rows: List[Dict[str, Any]], timeframe: str = "1d"):
     """rows → vendor CKLine_List（真实 klus/MACD/next 链）与 bar 下标→klc 映射。"""
     kl = CKLine_List(_BSP_KL_TYPE.get(timeframe, KL_TYPE.K_DAY), _BSP_CONF)
+    kl.seg_list = _StructSegListChan(kl.seg_list.config, kl.seg_list.lv)
+    kl.segseg_list = _StructSegListChan(kl.segseg_list.config, kl.segseg_list.lv)
     for i, r in enumerate(rows):
         klu = CKLine_Unit(
             {
@@ -724,12 +825,12 @@ def _run_bsp_pipeline(bis: List[CBi]) -> Dict[str, Any]:
     if not bis:
         return out
     bi_list = _FakeBiList(bis)
-    seg_list = CSegListChan(CSegConfig())
+    seg_list = _StructSegListChan(CSegConfig())
     cal_seg(bi_list, seg_list, -1)
     zs_list = CZSList(zs_config=_BSP_CONF.zs_conf)
     zs_list.cal_bi_zs(bi_list, seg_list)
     update_zs_in_seg(bi_list, seg_list, zs_list)
-    segseg = CSegListChan(CSegConfig())
+    segseg = _StructSegListChan(CSegConfig())
     cal_seg(seg_list, segseg, -1)
     segzs = CZSList(zs_config=_BSP_CONF.zs_conf)
     segzs.cal_bi_zs(seg_list, segseg)
@@ -750,7 +851,7 @@ def _run_bsp_pipeline(bis: List[CBi]) -> Dict[str, Any]:
         for _sg in seg_list:
             _sg.begin_klc = _sg.start_bi.begin_klc
             _sg.end_klc = _sg.end_bi.end_klc
-        segsegseg = CSegListChan(CSegConfig())
+        segsegseg = _StructSegListChan(CSegConfig())
         cal_seg(segseg, segsegseg, -1)
         segsegseg_zs = CZSList(zs_config=_BSP_CONF.zs_conf)
         segsegseg_zs.cal_bi_zs(segseg, segsegseg)
