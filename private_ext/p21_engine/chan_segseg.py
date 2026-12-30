@@ -829,15 +829,19 @@ def _run_bsp_pipeline(bis: List[CBi]) -> Dict[str, Any]:
     seg_list = _StructSegListChan(CSegConfig())
     cal_seg(bi_list, seg_list, -1)
     # 笔级 BSP 的趋势依据是所在线段（BSPointList._inner_zs 取 seg.bi_list 的笔级中枢）；
-    # 记录每笔所属线段的起点 (bar_idx, begin_val)，供笔级 1/1p 明细回填 trend_begin_*
-    bi_seg_begin: Dict[int, Tuple[int, float]] = {}
+    # 记录每笔所属线段的起点 (bar_idx, begin_val) 与最后一个笔级中枢的 dd/gg，
+    # 供笔级 1/1p 明细判定「背驰笔是否离开中枢」并回填 trend_begin_*
+    bi_seg_begin: Dict[int, Tuple[int, float, Optional[float], Optional[float]]] = {}
     for _sg in seg_list:
         _sb = _sg.get_begin_klu()
         if _sb is None:
             continue
         _bv = float(_sg.get_begin_val())
+        _zs = canonical_zs_from_items(list(_sg.bi_list))
+        _dd = float(_zs[-1]["dd"]) if _zs else None
+        _gg = float(_zs[-1]["gg"]) if _zs else None
         for _bi in bis[_sg.start_bi.idx:_sg.end_bi.idx + 1]:
-            bi_seg_begin[int(_bi.idx)] = (int(_sb.idx), _bv)
+            bi_seg_begin[int(_bi.idx)] = (int(_sb.idx), _bv, _dd, _gg)
     out["bi_seg_begin"] = bi_seg_begin
     zs_list = CZSList(zs_config=_BSP_CONF.zs_conf)
     zs_list.cal_bi_zs(bi_list, seg_list)
@@ -1044,14 +1048,24 @@ def _collect_bsp(
         p = _bsp_point(bsp, rows, timeframe, "bi")
         if p:
             # 笔级 1/1p（趋势/盘整背驰）的「趋势」来自所在线段内的笔级中枢（_inner_zs 取
-            # seg.bi_list），begin_* 只是最后一笔起点；补 trend_begin_* = 线段起点，
-            # 让区间套卡片的起点与趋势依据一致（2026-12-30 用户选 A）
+            # seg.bi_list）。背驰笔是否离开最后一个笔级中枢分两种（2026-12-30 用户裁定）：
+            #   离开（买：终2 < 中枢dd；卖：终2 > 中枢gg）→ 笔级走势就在背驰笔内，
+            #     起点用背驰笔起点（如 300994 的 11.66→7.90），不写 trend_begin_*；
+            #   未离开（终2 在中枢内，如 688232 终2 15.65 == Z2.dd）→ 背驰笔本身没有
+            #     独立走势，起点用趋势依据的线段起点（43.98），写 trend_begin_*。
             if p.get("type") in ("1", "1p"):
                 tb = seg_begin.get(int(p.get("bi_idx") or -1))
                 if tb is not None and 0 <= tb[0] < len(rows):
-                    p["trend_begin_bar"] = int(tb[0])
-                    p["trend_begin_date"] = rows[int(tb[0])]["d"]
-                    p["trend_begin_price"] = round(float(tb[1]), 6)
+                    _dd = tb[2] if len(tb) > 2 else None
+                    _gg = tb[3] if len(tb) > 3 else None
+                    _beyond = False
+                    if _dd is not None and _gg is not None:
+                        _t2 = float(p.get("price") or 0)
+                        _beyond = (_t2 < _dd) if p.get("is_buy") else (_t2 > _gg)
+                    if not _beyond:
+                        p["trend_begin_bar"] = int(tb[0])
+                        p["trend_begin_date"] = rows[int(tb[0])]["d"]
+                        p["trend_begin_price"] = round(float(tb[1]), 6)
             bi_seg.append(p)
     for bsp in res["segbsp"]:
         p = _bsp_point(bsp, rows, timeframe, "seg")
