@@ -634,6 +634,40 @@ def classify_segment(rows, lo, hi, bio=None, level='seg', endpoint_price_consist
     return {'类型': typ, '依据': why, '中枢': merged, '节点': segs}
 
 
+def classify_segment_auto(rows, lo, hi, bio=None, levels=('segseg', 'seg', 'bi')):
+    """三级自动递降走势类型判定（与 screener_v792._amorph 递降规则一致）。
+
+    从 levels[0] 起依次调用 classify_segment；某级 类型=='趋势' 或 中枢数>0
+    即停止并采用该级，否则降级；到 levels[-1] 为止。
+    bio 不传时 pens(rows)，与数字层同源；各次调用复用同一 bio 不重复算笔。
+    返回 {'类型','依据','级别','中枢','链'}，链为每一级实际结果（审计/诊断）。
+    """
+    if bio is None:
+        bio = pens(rows)
+    chain = []
+    picked_lv = levels[-1]
+    picked_info = None
+    for lv in levels:
+        info = classify_segment(rows, lo, hi, bio=bio, level=lv)
+        cens = info.get('中枢') or []
+        chain.append({
+            'level': lv,
+            '类型': info['类型'],
+            '依据': info['依据'],
+            '中枢数': len(cens),
+        })
+        picked_lv, picked_info = lv, info
+        if info['类型'] == '趋势' or len(cens) > 0:
+            break
+    return {
+        '类型': picked_info['类型'],
+        '依据': picked_info['依据'],
+        '级别': picked_lv,
+        '中枢': picked_info.get('中枢') or [],
+        '链': chain,
+    }
+
+
 # ---------- 结构点提取 ----------
 def morph_points(rows, lo=0, hi=None, bio=None):
     """A/B/C链终点候选池(数学形态双向判断)

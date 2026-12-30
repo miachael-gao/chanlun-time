@@ -45,7 +45,7 @@ from ZS.ZSList import CZSList  # noqa: E402
 from BuySellPoint.BSPointList import CBSPointList  # noqa: E402
 
 from Common.canonical_zs import canonical_zs_from_items  # noqa: E402
-from p21_engine.chan_struct import pens, scan_centers, classify  # noqa: E402
+from p21_engine.chan_struct import pens, scan_centers, classify_segment_auto  # noqa: E402
 
 # 次锚点阈值：seg 区间真极值相对两端确认价的最大偏离 >= 该比例、且该 seg 笔数 >= N
 # 才收为父层次锚点。长线段（笔数多）的特征序列确认点最容易滞后于真极值，
@@ -1118,7 +1118,8 @@ def bsp_points_chan(
 
 
 def chan_structure(
-    bars: List[Dict[str, Any]], timeframe: str = "1d", with_bsp: bool = True
+    bars: List[Dict[str, Any]], timeframe: str = "1d", with_bsp: bool = True,
+    lo: Optional[int] = None, hi: Optional[int] = None,
 ) -> Dict[str, Any]:
     """结构层全套 chan.py 原版产物（原始 bar 下标）。
 
@@ -1127,15 +1128,17 @@ def chan_structure(
       strokes  = kl.bi_list（is_strict + 合并K线 span>=4）
       segments = kl.seg_list（CSegListChan 特征序列）
       centers  = kl.seg_list 的严格 Z 段中枢（canonical_zs_from_items，与 chan_struct.cen_strict 同口径）
-      structure_kind = 中心定理二: 后GG<前DD(下跌延续) / 后DD>前GG(上涨延续) 且全同向才趋势，
-                       其余（含后ZG<前ZD且后GG>=前DD 等）形成高级别中枢判盘整。
-      2026-12-27 用户选 A：沿用 chan_struct.classify 作为唯一走势分类实现。
+      structure_kind/structure_reason = 数字层 chan_struct.classify_segment_auto 三级递降
+                       （segseg→seg→bi，2026-12-30 与数字层同步；不再用线段中枢 classify）。
+      structure_level_used = 实际采用级别；structure_level_chain = 各级判定链（审计/诊断）。
+      lo/hi: 走势类型判定窗口（默认全历史）；strokes/segments/centers 仍在完整 rows 上构建。
       second_bs = 笔级 BSP 中 type='2' 的严格二买/二卖（with_bsp=True 时）
     """
     rows = _norm_bsp_rows(bars)
     if not rows:
         return {"strokes": [], "segments": [], "centers": [],
-                "structure_kind": "盘整", "structure_reason": "无K线", "second_bs": []}
+                "structure_kind": "盘整", "structure_reason": "无K线", "second_bs": [],
+                "structure_level_used": None, "structure_level_chain": []}
     kl, _bar2klc = _build_real_klc(rows, timeframe)
     if with_bsp:
         kl.cal_seg_and_zs()
@@ -1202,7 +1205,16 @@ def chan_structure(
         except Exception:
             continue
 
-    structure_kind, structure_reason = classify(centers)
+    last = len(rows) - 1
+    lo_i = 0 if lo is None else max(0, min(int(lo), last))
+    hi_i = last if hi is None else max(0, min(int(hi), last))
+    if hi_i < lo_i:
+        lo_i, hi_i = hi_i, lo_i
+    auto = classify_segment_auto(rows, lo_i, hi_i)
+    structure_kind = auto["类型"]
+    structure_reason = auto["依据"]
+    structure_level_used = auto["级别"]
+    structure_level_chain = auto["链"]
 
     second_bs: List[Dict[str, Any]] = []
     if with_bsp:
@@ -1237,5 +1249,7 @@ def chan_structure(
         "centers": centers,
         "structure_kind": structure_kind,
         "structure_reason": structure_reason,
+        "structure_level_used": structure_level_used,
+        "structure_level_chain": structure_level_chain,
         "second_bs": second_bs,
     }
