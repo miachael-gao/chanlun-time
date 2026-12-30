@@ -821,12 +821,24 @@ def _build_real_bis(rows: List[Dict[str, Any]], timeframe: str = "1d"):
 def _run_bsp_pipeline(bis: List[CBi]) -> Dict[str, Any]:
     """按 CKLine_List.cal_seg_and_zs 的顺序跑 seg/zs/segseg/segzs/笔BSP/线段BSP/走势BSP。"""
     out: Dict[str, Any] = {"bi": 0, "zs": 0, "segzs": 0, "bsp": [], "segbsp": [],
-                           "trendbsp": [], "counts": {}, "zs_by_level": {}}
+                           "trendbsp": [], "counts": {}, "zs_by_level": {},
+                           "bi_seg_begin": {}}
     if not bis:
         return out
     bi_list = _FakeBiList(bis)
     seg_list = _StructSegListChan(CSegConfig())
     cal_seg(bi_list, seg_list, -1)
+    # 笔级 BSP 的趋势依据是所在线段（BSPointList._inner_zs 取 seg.bi_list 的笔级中枢）；
+    # 记录每笔所属线段的起点 (bar_idx, begin_val)，供笔级 1/1p 明细回填 trend_begin_*
+    bi_seg_begin: Dict[int, Tuple[int, float]] = {}
+    for _sg in seg_list:
+        _sb = _sg.get_begin_klu()
+        if _sb is None:
+            continue
+        _bv = float(_sg.get_begin_val())
+        for _bi in bis[_sg.start_bi.idx:_sg.end_bi.idx + 1]:
+            bi_seg_begin[int(_bi.idx)] = (int(_sb.idx), _bv)
+    out["bi_seg_begin"] = bi_seg_begin
     zs_list = CZSList(zs_config=_BSP_CONF.zs_conf)
     zs_list.cal_bi_zs(bi_list, seg_list)
     update_zs_in_seg(bi_list, seg_list, zs_list)
@@ -1027,9 +1039,19 @@ def _collect_bsp(
     chan = _build_chan_meta(bis, res, rows, fractal_count)
     bi_seg: List[Dict[str, Any]] = []
     trend: List[Dict[str, Any]] = []
+    seg_begin = res.get("bi_seg_begin") or {}
     for bsp in res["bsp"]:
         p = _bsp_point(bsp, rows, timeframe, "bi")
         if p:
+            # 笔级 1/1p（趋势/盘整背驰）的「趋势」来自所在线段内的笔级中枢（_inner_zs 取
+            # seg.bi_list），begin_* 只是最后一笔起点；补 trend_begin_* = 线段起点，
+            # 让区间套卡片的起点与趋势依据一致（2026-12-30 用户选 A）
+            if p.get("type") in ("1", "1p"):
+                tb = seg_begin.get(int(p.get("bi_idx") or -1))
+                if tb is not None and 0 <= tb[0] < len(rows):
+                    p["trend_begin_bar"] = int(tb[0])
+                    p["trend_begin_date"] = rows[int(tb[0])]["d"]
+                    p["trend_begin_price"] = round(float(tb[1]), 6)
             bi_seg.append(p)
     for bsp in res["segbsp"]:
         p = _bsp_point(bsp, rows, timeframe, "seg")
@@ -1098,6 +1120,9 @@ def build_nest_suite(
                         "begin_bar": m.get("begin_bar"),
                         "begin_date": m.get("begin_date"),
                         "begin_price": m.get("begin_price"),
+                        "trend_begin_bar": m.get("trend_begin_bar"),
+                        "trend_begin_date": m.get("trend_begin_date"),
+                        "trend_begin_price": m.get("trend_begin_price"),
                         "divergence_rate": m.get("divergence_rate"),
                         "kind": m.get("kind"),
                         "nature": m.get("nature"),
