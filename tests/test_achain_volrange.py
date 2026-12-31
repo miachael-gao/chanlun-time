@@ -22,6 +22,8 @@ from p21_engine.chan_struct import classify  # noqa: E402
 
 # conftest 把 CHANLUN_DATA_DIR 重定向到临时目录，kline.db 不在那；显式指向真实库。
 _KLINE_DB = ROOT / "data" / "kline.db"
+if not _KLINE_DB.exists():
+    pytest.skip("data/kline.db 不存在（数据未随仓库分发），跳过依赖本地库的用例", allow_module_level=True)
 _con = store.kline_connect(path=str(_KLINE_DB), read_only=True)
 
 

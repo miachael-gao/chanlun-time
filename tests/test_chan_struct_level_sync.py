@@ -22,6 +22,8 @@ from private_ext import store  # noqa: E402
 from p21_engine import chan_segseg as cs  # noqa: E402
 
 _KLINE_DB = ROOT / "data" / "kline.db"
+if not _KLINE_DB.exists():
+    pytest.skip("data/kline.db 不存在（数据未随仓库分发），跳过依赖本地库的用例", allow_module_level=True)
 _con = store.kline_connect(path=str(_KLINE_DB), read_only=True)
 ASOF = "2026-12-29"
 
@@ -70,7 +72,10 @@ def test_full_history_600061_pan_segseg():
 def test_92_achain_hits_match_amorph():
     """92 行 A 链命中：结构层窗口判定与数字层 _amorph otype/level_used 逐行一致。"""
     import screener_v792 as sv
-    hits = json.loads((ROOT / "work" / "v797q_achain_hits_raw_20261229.json").read_text(encoding="utf-8"))
+    hits_path = ROOT / "work" / "v797q_achain_hits_raw_20261229.json"
+    if not hits_path.exists():
+        pytest.skip("work/v797q_achain_hits_raw_20261229.json 不存在（work 不入库），跳过 92 行对拍")
+    hits = json.loads(hits_path.read_text(encoding="utf-8"))
     assert len(hits) == 92
     mismatch = []
     for h in hits:
