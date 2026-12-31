@@ -1,4 +1,6 @@
-from typing import Generic, List, Optional, Self, TypeVar
+from __future__ import annotations
+
+from typing import Generic, List, Optional, TypeVar
 
 from Bi.Bi import CBi
 from Common.CEnum import BI_DIR, MACD_ALGO, TREND_LINE_SIDE

@@ -1,4 +1,4 @@
-from typing import Self
+from __future__ import annotations
 
 from Bi.Bi import CBi
 from Combiner.KLine_Combiner import CKLine_Combiner
