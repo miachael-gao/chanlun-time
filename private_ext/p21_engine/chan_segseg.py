@@ -1,22 +1,22 @@
 # -*- coding: utf-8 -*-
-"""线段级走势（segseg）结构层 —— 复用 chan.py 的 Seg 算法，笔沿用生产口径。
+"""结构层（笔 → 线段 → 走势 segseg → 中枢/BSP）—— 交易师 73e 口径（chanpy-73e，2027-01-02）。
 
-口径（2026-11-29 用户裁定）：
-    笔     = 生产 build_bi_fml（p21_engine.chan_struct.pens），不用 chan.py 的 bi_strict
-    线段   = chan.py CSegListChan（特征序列分型），输入 = 生产笔端点
-    segseg = 把线段当笔再跑一次 CSegListChan（线段的线段 = 线段级走势类型）
-    segzs  = segseg 内部三线段重叠中枢（ZD=max low, ZG=min high）
-    端点取价 = 区间真极值（特征序列确认点滞后时用极值，如 000825 的 seg 确认 3.87 而真低点 3.04）
-    线段修订 = 6.x 收敛（v7.97h，2026-12-20 用户裁定 选项A）：FML 原始段先经
-               fix_seg_endpoints（6.1c/6.1d 三轮 + 6.2c 同向合并 + 6.2d 首尾相接），
-               走势层读修订后的段，与交易师 70ab/95ab/96ab 现役 6.x 块同口径
-
-为什么不用生产 seg_strict：实测 000825 生产 seg_strict 只出 30 段且严重粗化（2012→2015 并成
-一根），与 chan.py 不同构；本模块用 chan.py 的 CSegListChan，生产笔喂入后出 43 段 → 6 个 segseg，
-与 chan.py 原生 7 个 segseg 结构对齐（33.58/7.43/5.76/2018-02-26 等关键端点一致）。
+口径（施工单 施工单_Python结构层原生chanpy_73e真实K线与完整历史基线_20270102）：
+    笔     = 73e 笔层（真实 K 线优先）：K 线合并 + 笔生成（首笔极值多候选取最极端、短破笔
+             span 2~3、末尾虚笔、update_peak 关闭）+ 端点映射精修（首笔边界锚定、首笔向上 4.0
+             补合成首笔、相邻端点同步、起点/终点 raw-K 0.5% 精修，端点价取原始 High/Low）
+    线段   = 修正笔端点重跑 CSegListChan（_StructSegListChan：去掉 4.5 首段守卫、保留 6.0 dp 校验；
+             尾部特征序列未突破 can_be_end=None 时不提交未确认段，交 collect_left_seg 兜底）
+             + 5.5 防吞噬（覆盖首段/初始虚段/尾段，只改 SEGB/SEGE，线段端点必须是修正笔端点）
+    走势   = 修正线段当笔重跑 CSegListChan + 5.5 + 5.6 尾部补段 + 5.7 原始 K 边界迭代（最多 12 轮）
+             + 末边界前移补尾 + 前缀补段（首边界距最早 bar > 50 根时循环补至 RBP[0]==0）
+    中枢/BSP = 基于修正后的笔/线段/走势对象重算（_run_bsp_pipeline / _collect_bsp），
+             不再消费旧 kl.bi_list / kl.seg_list / kl.segseg_list
+    输出   = chan_structure() 保留 strokes/segments/centers/structure_kind/structure_reason/
+             structure_level_used/structure_level_chain/second_bs，新增 trends（schema 同 segments）
 
 依赖：_vendor_chan/ 下 vendored 的 chan.py 子集（Common/KLine/Combiner/Bi/Seg/Math/ZS/BuySellPoint），
-不 import Chan.py，不依赖外部 pip 包。
+不 import Chan.py，不依赖外部 pip 包。_vendor_chan/ 只读，不改任何文件。
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ _VENDOR = Path(__file__).resolve().parent / "_vendor_chan"
 if str(_VENDOR) not in sys.path:
     sys.path.insert(0, str(_VENDOR))
 
-from Common.CEnum import BI_DIR, LEFT_SEG_METHOD, SEG_TYPE, DATA_FIELD, FX_TYPE, KLINE_DIR, KL_TYPE  # noqa: E402
+from Common.CEnum import BI_DIR, BI_TYPE, LEFT_SEG_METHOD, SEG_TYPE, DATA_FIELD, FX_TYPE, KLINE_DIR, KL_TYPE  # noqa: E402
 from Common.CTime import CTime  # noqa: E402
 from KLine.KLine_Unit import CKLine_Unit  # noqa: E402
 from KLine.KLine import CKLine  # noqa: E402
@@ -89,10 +89,10 @@ def _make_klc(price: float, idx: int, kind: str) -> CKLine:
 class _StructSegListChan(CSegListChan):
     """结构层专用 CSegListChan：仅 chan_structure()/bsp_points_chan() 链路使用。
 
-    对应交易师 70ad：
-      4.5 PEAK 首段终价方向守卫；
-      6.0 线段方向-极点硬校验；
-      7.5 走势首段方向-极点硬校验（同一子类同时用于 seg/segseg/segsegseg）。
+    对应交易师 73e（2027-01-02 基线）：
+      6.0 线段方向-极点硬校验（首子结构方向与线段方向不一致时拆 dp_front/dp_back）；
+      7.5 走势首段方向-极点硬校验（同一子类同时用于 seg/segseg/segsegseg）；
+      collect_first_seg 与 73e 源码一致，不设 4.5 首段终价守卫（73e 已移除该口径）。
     数字层 _run_seg_list() 继续使用原 CSegListChan，不得替换。
     """
 
@@ -124,6 +124,13 @@ class _StructSegListChan(CSegListChan):
             target_dir = bi1.dir
         self._append_seg(bi_lst, start_idx, end_idx, is_sure, target_dir, reason)
 
+    def treat_fx_eigen(self, fx_eigen, bi_lst):
+        """73e 线段层尾部口径：特征序列未实际突破（can_be_end 返回 None）时不提交未确认段，
+        交由 collect_left_seg 的 PEAK 兜底按真实笔端点收尾（301255 末段 944→967）。"""
+        if fx_eigen.can_be_end(bi_lst) is None:
+            return
+        return super().treat_fx_eigen(fx_eigen, bi_lst)
+
     def collect_first_seg(self, bi_lst):
         if len(bi_lst) < 3:
             return
@@ -138,13 +145,6 @@ class _StructSegListChan(CSegListChan):
             peak_bi = FindPeakBi(bi_lst, is_high=False)
             want_dir = BI_DIR.DOWN
         if peak_bi is None:
-            return
-        begin_val = bi_lst[0].get_begin_val()
-        peak_val = peak_bi.get_end_val()
-        # 4.5：首段终价必须沿首段方向突破起点
-        if want_dir == BI_DIR.UP and not peak_val > begin_val:
-            return
-        if want_dir == BI_DIR.DOWN and not peak_val < begin_val:
             return
         self._add_seg_dir_checked(
             bi_lst, 0, peak_bi.idx, False, want_dir, "0seg_find"
@@ -668,8 +668,24 @@ def seg_level_points(rows: List[Dict[str, Any]],
 #   与 %TEMP%\full_market_ab.py 原型逐字节同构（全市场 5077 票 0 崩溃 / 0 碰撞）。
 # ---------------------------------------------------------------------------
 
+# A 口径旧配置（施工前 v7.97r，供 A/B 回退对照用；CChanConfig 默认值与 73e 一致，
+# 差异只在结构层笔/线段/走势修正流水线本身）
+_BSP_CONF_BASE = CChanConfig({
+    "bi_strict": True,
+    "seg_algo": "chan",
+    "zs_algo": "normal",
+    "zs_combine": True,
+    "one_bi_zs": False,
+    "print_warning": False,
+})
+
+# 73e 口径显式锁定（2027-01-02 施工单）：bi_strict=True / bi_fx_check='strict' /
+# gap_as_kl=False / bi_allow_sub_peak=True（不启用 update_peak 次峰撤笔）
 _BSP_CONF = CChanConfig({
     "bi_strict": True,
+    "bi_fx_check": "strict",
+    "gap_as_kl": False,
+    "bi_allow_sub_peak": True,
     "seg_algo": "chan",
     "zs_algo": "normal",
     "zs_combine": True,
@@ -792,42 +808,822 @@ def _wrap_endpoint_klc(real_klc: CKLine, kind: str, price: float) -> None:
         real_klc.set_fx(FX_TYPE.BOTTOM)
 
 
-def _build_real_bis(rows: List[Dict[str, Any]], timeframe: str = "1d"):
-    """结构层笔 = chan.py 原版笔（CKLine_List.bi_list）；返回 (bis, stats, fractal_count)。
+# ---------------------------------------------------------------------------
+# 73e 真实 K 线优先 + 完整历史基线（2027-01-02 施工单）
+#   笔层  ：K 线合并 + 笔生成（首笔极值/短破笔/末尾虚笔）+ 端点映射精修
+#           （首笔起始边界/0.5% 原始 K 极值精修/相邻笔端点同步）+ 4.0 首段补笔
+#   线段层：修正笔重跑 _StructSegListChan + 5.5 真实极值防吞噬
+#   走势层：修正线段当笔重跑 + 5.5 防吞噬 + 5.6 尾部补段 + 5.7 原始 K 边界迭代
+#           + 末边界前移补尾 + 前缀补段（首边界距最早 bar > 50 根）
+# 真源：work/fml_v792_review/73_交易师_chanpy走势画线_20270102.txt
+# ---------------------------------------------------------------------------
 
-    2026-12-17 用户裁定（结构层「全套 chan.py 原版」，这是原设计初衷）：
-    笔不再用生产 pens()（金魔方 FML 状态机）端点注入覆盖，直接用 vendor
-    CKLine_List 的 CBiList.update_bi 自己算出来的 bi_list
-    （is_strict=True、bi_fx_check='strict'、合并K线 span>=4、终点顺延）。
-    数字层（origin_pool / endpoint_rules / seg_points）仍走生产 pens()，两条路径分开。
-    fractal_count 取合并 K 线后的 CKLine.fx 计数，供详情页「分型」计数使用。
+
+class _Bi73e(CBi):
+    """73e 修正笔（CBi 兼容）：端点 bar/价取 73e 修正值，klc/klu 指向真实 K 线。
+
+    begin_klc/end_klc 用真实合并 KLC（沿 next 链给 MACD 背驰计算用），
+    get_begin_val/get_end_val/_high/_low 返回 73e 修正端点价（可为 raw 极值）。
     """
-    rows = _norm_bsp_rows(rows)
-    kl, _bar2klc = _build_real_klc(rows, timeframe)
-    kl.cal_seg_and_zs()
-    bis: List[CBi] = list(kl.bi_list)
-    for i, bi in enumerate(bis):
-        bi.pre = bis[i - 1] if i > 0 else None
-        bi.next = bis[i + 1] if i + 1 < len(bis) else None
-        bi.bsp = None
-    stats = {"collision": 0, "map_fail": 0, "klu_miss": 0}
+
+    def __init__(self, idx, begin_bar, begin_price, end_bar, end_price, direction, is_sure,
+                 begin_klc, end_klc, begin_klu, end_klu):
+        # 不走 CBi.__init__/set/check：真实 KLC 极值与修正端点价可能不一致
+        self._CBi__dir = BI_DIR.UP if direction > 0 else BI_DIR.DOWN
+        self._CBi__idx = int(idx)
+        self._CBi__type = BI_TYPE.STRICT
+        self._CBi__begin_klc = begin_klc
+        self._CBi__end_klc = end_klc
+        self._CBi__is_sure = bool(is_sure)
+        self._CBi__used_to_be_sure = bool(is_sure)
+        self._CBi__sure_end = []
+        self._CBi__seg_idx = None
+        self.parent_seg = None
+        self.bsp = None
+        self.next = None
+        self.pre = None
+        self._memoize_cache = {}
+        self._begin_bar = int(begin_bar)
+        self._end_bar = int(end_bar)
+        self._begin_val = float(begin_price)
+        self._end_val = float(end_price)
+        self._begin_klu = begin_klu
+        self._end_klu = end_klu
+
+    def clean_cache(self):
+        self._memoize_cache = {}
+
+    def check(self):
+        return None
+
+    def get_begin_val(self):
+        return self._begin_val
+
+    def get_end_val(self):
+        return self._end_val
+
+    def get_begin_klu(self):
+        return self._begin_klu
+
+    def get_end_klu(self):
+        return self._end_klu
+
+    def _high(self):
+        return self._end_val if self.is_up() else self._begin_val
+
+    def _low(self):
+        return self._begin_val if self.is_up() else self._end_val
+
+    def _mid(self):
+        return (self._begin_val + self._end_val) / 2
+
+    def amp(self):
+        return abs(self._end_val - self._begin_val)
+
+    def get_klu_cnt(self):
+        return abs(self._end_bar - self._begin_bar) + 1
+
+    def get_klc_cnt(self):
+        return max(1, self.end_klc.idx - self.begin_klc.idx + 1)
+
+
+def _73e_klc_and_bis(rows: List[Dict[str, Any]]):
+    """73e 笔层 1~2 节：K 线合并 + 笔生成（首笔极值/短破笔/末尾虚笔）。
+
+    返回 (klcs, bis)：
+      klcs: 合并 KLC 列表，dict(h, l, d, fx, hp, lp)，下标=KLC 序号（0=最早）；
+            hp/lp = 极值对应原始 bar 下标（最后一个达到极值的 bar）。
+      bis: 笔列表，dict(bb, be, dir, is_sure)，bb/be = KLC 序号，dir=1/-1。
+    """
+    n = len(rows)
+    klcs: List[Dict[str, Any]] = []
+    bis: List[Dict[str, Any]] = []
+    free_klc: List[int] = []
+    last_end = -1
+
+    def _ok_fx(exi: int, mid: int, fx_exi: int) -> bool:
+        """can_make_bi(严格) + end_is_peak（对应 73e 源码 L188-239）。"""
+        if exi <= 0 or exi + 1 >= len(klcs):
+            return False
+        if fx_exi == 1:
+            ih = max(klcs[mid - 1]["h"], klcs[mid]["h"], klcs[mid + 1]["h"])
+            sl = min(klcs[exi - 1]["l"], klcs[exi]["l"], klcs[exi + 1]["l"])
+            if not (klcs[exi]["h"] > ih and klcs[mid]["l"] < sl):
+                return False
+        else:
+            il = min(klcs[mid - 1]["l"], klcs[mid]["l"], klcs[mid + 1]["l"])
+            chh = max(klcs[exi - 1]["h"], klcs[exi]["h"], klcs[exi + 1]["h"])
+            if not (klcs[exi]["l"] < il and klcs[mid]["h"] > chh):
+                return False
+        # end_is_peak(exi, mid)
+        if fx_exi == -1:
+            cmp_v = klcs[mid]["h"]
+            for jj in range(exi + 1, mid):
+                if klcs[jj]["h"] > cmp_v:
+                    return False
+        else:
+            cmp_v = klcs[mid]["l"]
+            for jj in range(exi + 1, mid):
+                if klcs[jj]["l"] < cmp_v:
+                    return False
+        return True
+
+    for i in range(n):
+        nh = float(rows[i]["h"])
+        nl = float(rows[i]["l"])
+        if not klcs:
+            klcs.append({"h": nh, "l": nl, "d": 1, "fx": 0, "hp": i, "lp": i})
+            continue
+        last = klcs[-1]
+        ch, cl = last["h"], last["l"]
+        comb = False
+        dir_new = 0
+        if (ch >= nh and cl <= nl) or (ch <= nh and cl >= nl):
+            comb = True
+        else:
+            if ch > nh and cl > nl:
+                dir_new = -1
+            if ch < nh and cl < nl:
+                dir_new = 1
+        if comb:
+            if last["d"] == 1:
+                if (nh != nl) or (nh != ch):
+                    last["h"] = max(ch, nh)
+                    last["l"] = max(cl, nl)
+            else:
+                if (nh != nl) or (nl != cl):
+                    last["h"] = min(ch, nh)
+                    last["l"] = min(cl, nl)
+            if nh == last["h"]:
+                last["hp"] = i
+            if nl == last["l"]:
+                last["lp"] = i
+            continue
+        klcs.append({"h": nh, "l": nl, "d": dir_new, "fx": 0, "hp": i, "lp": i})
+        if len(klcs) < 3:
+            continue
+        mid = len(klcs) - 2
+        m = klcs[mid]
+        m["fx"] = 0
+        if (klcs[mid - 1]["h"] < m["h"] and klcs[mid + 1]["h"] < m["h"]
+                and klcs[mid - 1]["l"] < m["l"] and klcs[mid + 1]["l"] < m["l"]):
+            m["fx"] = 1
+        if (klcs[mid - 1]["h"] > m["h"] and klcs[mid + 1]["h"] > m["h"]
+                and klcs[mid - 1]["l"] > m["l"] and klcs[mid + 1]["l"] > m["l"]):
+            m["fx"] = -1
+        fx = m["fx"]
+        if fx == 0:
+            continue
+        if not bis:
+            # try_create_first_bi：扫 free_klc_lst，多候选取最极端起点（73e 笔破坏=1）
+            found = False
+            best_i = -1
+            best_v = 0.0
+            for exi in free_klc:
+                if klcs[exi]["fx"] == fx:
+                    continue
+                if mid - exi < 4:
+                    continue
+                if not _ok_fx(exi, mid, klcs[exi]["fx"]):
+                    continue
+                if not found:
+                    best_i = exi
+                    best_v = klcs[exi]["h"] if klcs[exi]["fx"] == 1 else klcs[exi]["l"]
+                    found = True
+                else:
+                    if klcs[exi]["fx"] == 1 and klcs[exi]["h"] > best_v:
+                        best_i = exi
+                        best_v = klcs[exi]["h"]
+                    if klcs[exi]["fx"] == -1 and klcs[exi]["l"] < best_v:
+                        best_i = exi
+                        best_v = klcs[exi]["l"]
+            if found:
+                bis.append({"bb": best_i, "be": mid,
+                            "dir": 1 if klcs[best_i]["fx"] == -1 else -1,
+                            "is_sure": 1})
+                last_end = mid
+            else:
+                free_klc.append(mid)
+                last_end = mid
+        else:
+            if fx == klcs[last_end]["fx"]:
+                # try_update_end：同分型且更极端则终点顺延（>= / <=）
+                lb = len(bis) - 1
+                if bis[lb]["dir"] == 1 and fx == 1 and klcs[mid]["h"] >= klcs[bis[lb]["be"]]["h"]:
+                    bis[lb]["be"] = mid
+                    last_end = mid
+                if bis[lb]["dir"] == -1 and fx == -1 and klcs[mid]["l"] <= klcs[bis[lb]["be"]]["l"]:
+                    bis[lb]["be"] = mid
+                    last_end = mid
+            else:
+                spanok = (mid - last_end >= 4)
+                if not spanok and len(bis) >= 2 and mid - last_end >= 2:
+                    # 短破笔特例：最后笔已破前笔起点，当前反向分型又反向破最后笔起点
+                    b1 = bis[-1]
+                    b2 = bis[-2]
+                    if (b1["dir"] == -1 and klcs[b1["be"]]["l"] < klcs[b2["bb"]]["l"]
+                            and fx == 1 and klcs[mid]["h"] > klcs[b1["bb"]]["h"]):
+                        spanok = True
+                    if (b1["dir"] == 1 and klcs[b1["be"]]["h"] > klcs[b2["bb"]]["h"]
+                            and fx == -1 and klcs[mid]["l"] < klcs[b1["bb"]]["l"]):
+                        spanok = True
+                if spanok and _ok_fx(last_end, mid, klcs[last_end]["fx"]):
+                    bis.append({"bb": last_end, "be": mid,
+                                "dir": 1 if klcs[last_end]["fx"] == -1 else -1,
+                                "is_sure": 1})
+                    last_end = mid
+                # update_peak 次峰撤笔关闭（73e bi_allow_sub_peak=True）
+    # 2. 末尾虚笔（try_add_virtual_bi）
+    if bis:
+        lb = len(bis) - 1
+        ei = bis[lb]["be"]
+        tmpi = len(klcs) - 1
+        if tmpi != ei:
+            ext = False
+            if bis[lb]["dir"] == 1 and klcs[tmpi]["h"] >= klcs[ei]["h"]:
+                ext = True
+            if bis[lb]["dir"] == -1 and klcs[tmpi]["l"] <= klcs[ei]["l"]:
+                ext = True
+            if ext:
+                bis[lb]["be"] = tmpi
+                bis[lb]["is_sure"] = 0
+            else:
+                found = False
+                while tmpi > ei and not found:
+                    ok = False
+                    if tmpi - ei >= 4:
+                        if klcs[ei]["fx"] == 1:
+                            if klcs[tmpi]["d"] == -1:
+                                ih = max(klcs[tmpi - 1]["h"], klcs[tmpi]["h"])
+                                sl = min(klcs[ei - 1]["l"], klcs[ei]["l"], klcs[ei + 1]["l"])
+                                if klcs[ei]["h"] > ih and klcs[tmpi]["l"] < sl:
+                                    ok = True
+                        if klcs[ei]["fx"] == -1:
+                            if klcs[tmpi]["d"] == 1:
+                                il = min(klcs[tmpi - 1]["l"], klcs[tmpi]["l"])
+                                chh = max(klcs[ei - 1]["h"], klcs[ei]["h"], klcs[ei + 1]["h"])
+                                if klcs[ei]["l"] < il and klcs[tmpi]["h"] > chh:
+                                    ok = True
+                        if ok:
+                            if klcs[ei]["fx"] == -1:
+                                cmp_v = klcs[tmpi]["h"]
+                                for jj in range(ei + 1, tmpi):
+                                    if klcs[jj]["h"] > cmp_v:
+                                        ok = False
+                                        break
+                            if klcs[ei]["fx"] == 1:
+                                cmp_v = klcs[tmpi]["l"]
+                                for jj in range(ei + 1, tmpi):
+                                    if klcs[jj]["l"] < cmp_v:
+                                        ok = False
+                                        break
+                    if ok:
+                        bis.append({"bb": ei, "be": tmpi,
+                                    "dir": 1 if klcs[ei]["fx"] == -1 else -1,
+                                    "is_sure": 0})
+                        found = True
+                    else:
+                        tmpi -= 1
+    return klcs, bis
+
+
+def _73e_refine(rows: List[Dict[str, Any]], klcs, bis):
+    """73e 第 3 节 + 4.0：端点映射回原始 K 线并精修，首段补笔。
+
+    返回 (SP, SV, EP, EV, SD, SS)：每笔起/终 bar 下标、价、方向（1/-1）、确认（0/1）。
+    """
+    n = len(rows)
+    SP: List[int] = []
+    SV: List[float] = []
+    EP: List[int] = []
+    EV: List[float] = []
+    SD: List[int] = []
+    SS: List[int] = []
+    lastp = 0
+    lastv = 0.0
+    for idx, b in enumerate(bis):
+        c_mo = b["bb"]
+        ei = b["be"]
+        bd = b["dir"]
+        if bd == 1:
+            p1 = klcs[c_mo]["lp"]
+            v1 = klcs[c_mo]["l"]
+            p2 = klcs[ei]["hp"]
+            v2 = klcs[ei]["h"]
+        else:
+            p1 = klcs[c_mo]["hp"]
+            v1 = klcs[c_mo]["h"]
+            p2 = klcs[ei]["lp"]
+            v2 = klcs[ei]["l"]
+        if idx == 0:
+            if bd == -1:
+                # 首笔向下：从 KLC0 到首笔起点扫描合并 KLC 高点，更高则锚定
+                best_i = klcs[c_mo]["hp"]
+                best_v = klcs[c_mo]["h"]
+                for ki in range(0, c_mo + 1):
+                    if klcs[ki]["h"] > best_v:
+                        best_i = klcs[ki]["hp"]
+                        best_v = klcs[ki]["h"]
+                if best_v > v1:
+                    p1 = best_i
+                    v1 = best_v
+            else:
+                # 首笔向上：初始高点高于首笔顶且更早时由 4.0 补合成首笔（此处仅按 73e 留画线判断）
+                pass
+        else:
+            # 相邻笔共享端点
+            p1 = lastp
+            v1 = lastv
+        # 笔起点原始 K 极值精修（0.5%）：向下笔内更高 raw High / 向上笔内更低 raw Low
+        op1, ov1, op2, ov2 = p1, v1, p2, v2
+        if p1 <= p2:
+            if bd == -1:
+                best_i = p1
+                best_v = v1
+                for ki in range(p1, p2 + 1):
+                    hv = float(rows[ki]["h"])
+                    if hv > best_v:
+                        best_i = ki
+                        best_v = hv
+                if best_v > v1 * 1.005:
+                    p1 = best_i
+                    v1 = best_v
+            else:
+                best_i = p1
+                best_v = v1
+                for ki in range(p1, p2 + 1):
+                    lv = float(rows[ki]["l"])
+                    if lv < best_v:
+                        best_i = ki
+                        best_v = lv
+                if best_v < v1 * 0.995:
+                    p1 = best_i
+                    v1 = best_v
+            # 笔终点原始 K 极值精修（0.5%）
+            if bd == 1:
+                best_i = p2
+                best_v = v2
+                for ki in range(p1, p2 + 1):
+                    hv = float(rows[ki]["h"])
+                    if hv > best_v:
+                        best_i = ki
+                        best_v = hv
+                if best_v > v2 * 1.005:
+                    p2 = best_i
+                    v2 = best_v
+            else:
+                best_i = p2
+                best_v = v2
+                for ki in range(p1, p2 + 1):
+                    lv = float(rows[ki]["l"])
+                    if lv < best_v:
+                        best_i = ki
+                        best_v = lv
+                if best_v < v2 * 0.995:
+                    p2 = best_i
+                    v2 = best_v
+        # 防呆：单根大振幅 K 线同时吸引起点与终点精修导致塌缩（p1 >= p2）时，
+        # 优先保留「起点原值 + 终点极值 bar」以吸收终点极值并保持相邻笔共享端点；
+        # 若仍退化（终点极值 bar 就是原起点 bar，如周线异常 bar）则整笔回退原始映射。
+        if p1 >= p2:
+            p1, v1 = op1, ov1
+            if p1 >= p2:
+                p2, v2 = op2, ov2
+        elif idx > 0 and (p1 != op1 or v1 != ov1):
+            EP[idx - 1] = p1
+            EV[idx - 1] = v1
+        lastp = p2
+        lastv = v2
+        SP.append(p1)
+        SV.append(v1)
+        EP.append(p2)
+        EV.append(v2)
+        SD.append(bd)
+        SS.append(int(b["is_sure"]))
+    # 4.0 首段真实 K 优先：首笔向上且起始 KLC 区间存在更早的更高初始高点 →
+    #     补入合成首笔「初始高点 → 首笔起点」
+    if bis and SD and SD[0] == 1:
+        c_mo = bis[0]["bb"]
+        best_i = klcs[0]["hp"]
+        best_v = klcs[0]["h"]
+        for ki in range(1, c_mo + 1):
+            if klcs[ki]["h"] > best_v:
+                best_i = klcs[ki]["hp"]
+                best_v = klcs[ki]["h"]
+        if best_v > EV[0] and best_i < SP[0]:
+            SP.insert(0, best_i)
+            SV.insert(0, best_v)
+            EP.insert(0, SP[1])
+            EV.insert(0, SV[1])
+            SD.insert(0, -1)
+            SS.insert(0, 1)
+    return SP, SV, EP, EV, SD, SS
+
+
+def _73e_make_bis(rows, SP, SV, EP, EV, SD, SS, bar2klc, idx2klu):
+    """修正端点数组 → _Bi73e 链（klc/klu 指向真实 K 线）。"""
+    n = len(rows)
+    valid = []
+    for i in range(len(SD)):
+        b_bar = max(0, min(n - 1, int(SP[i])))
+        e_bar = max(0, min(n - 1, int(EP[i])))
+        b_klc = bar2klc.get(b_bar)
+        e_klc = bar2klc.get(e_bar)
+        b_klu = idx2klu.get(b_bar)
+        e_klu = idx2klu.get(e_bar)
+        if b_klc is None or e_klc is None or b_klu is None or e_klu is None:
+            continue
+        valid.append((b_bar, float(SV[i]), e_bar, float(EV[i]), int(SD[i]),
+                      bool(SS[i]), b_klc, e_klc, b_klu, e_klu))
+    out: List[_Bi73e] = []
+    for i, v in enumerate(valid):
+        out.append(_Bi73e(i, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]))
+    for i, bi in enumerate(out):
+        bi.pre = out[i - 1] if i > 0 else None
+        bi.next = out[i + 1] if i + 1 < len(out) else None
+    return out
+
+
+def _apply_55_absorb(SEGB, SEGE, SEGR, SEGS, SD, SV, EV, first_sg, nbx):
+    """73e 5.5 真实 K 极值优先：线段/走势端点防吞噬（只改 SEGB/SEGE，不改方向与确认）。
+
+    first_sg: 起始修正段下标（线段层=首个确认段；走势层=0 全部段）。
+    """
+    nseg = len(SEGB)
+    if nseg == 0 or first_sg < 0 or first_sg >= nseg or nbx <= 0:
+        return SEGB, SEGE
+    SEGEO = list(SEGE)
+    PREVE = SEGE[first_sg - 1] if first_sg > 0 else SEGB[first_sg] - 1
+    for TI in range(first_sg, nseg):
+        TD = SEGR[TI]
+        TLIM = min(int(SEGEO[TI]), nbx - 1)
+        TS = PREVE + 1
+        if TS < 0:
+            TS = 0
+        if TS > nbx - 1:
+            break
+        if TS > TLIM:
+            TLIM = TS
+        TEMPTY = False
+        TCHG = True
+        while TCHG and not TEMPTY:
+            TCHG = False
+            STARTP = SV[TS]
+            WANT = -TD
+            CANDJ = -1
+            for TJ in range(TS, TLIM + 1):
+                if SD[TJ] == WANT:
+                    if (WANT == 1 and EV[TJ] > STARTP) or (WANT == -1 and EV[TJ] < STARTP):
+                        if CANDJ < 0 or (WANT == 1 and EV[TJ] > EV[CANDJ]) or (WANT == -1 and EV[TJ] < EV[CANDJ]):
+                            CANDJ = TJ
+            if CANDJ >= 0 and TI > first_sg:
+                SEGE[TI - 1] = CANDJ
+                TS = CANDJ + 1
+                if TS > TLIM:
+                    TEMPTY = True
+                else:
+                    TCHG = True
+        if TEMPTY:
+            SEGB[TI] = TLIM
+            SEGE[TI] = TLIM
+            PREVE = TLIM
+        else:
+            CANDJ = -1
+            for TJ in range(TS, TLIM + 1):
+                if SD[TJ] == TD:
+                    if CANDJ < 0 or (TD == 1 and EV[TJ] > EV[CANDJ]) or (TD == -1 and EV[TJ] < EV[CANDJ]):
+                        CANDJ = TJ
+            if CANDJ < 0:
+                for TJ in range(TS, TLIM + 1):
+                    if CANDJ < 0 or (TD == 1 and EV[TJ] > EV[CANDJ]) or (TD == -1 and EV[TJ] < EV[CANDJ]):
+                        CANDJ = TJ
+            SEGB[TI] = TS
+            if CANDJ >= 0:
+                SEGE[TI] = CANDJ
+            PREVE = SEGE[TI]
+    return SEGB, SEGE
+
+
+def _segs_from_ranges(bis, SEGB, SEGE, SEGR, SEGS, reason="73e"):
+    """段区间（子结构下标）→ CSeg 列表（is_sure 按 73e 保留，绕过长度校验）。"""
+    nbx = len(bis)
+    out: List[CSeg] = []
+    for i in range(len(SEGB)):
+        sb_i = max(0, min(nbx - 1, int(SEGB[i])))
+        eb_i = max(sb_i, min(nbx - 1, int(SEGE[i])))
+        sb = bis[sb_i]
+        eb = bis[eb_i]
+        d = BI_DIR.UP if SEGR[i] > 0 else BI_DIR.DOWN
+        seg = CSeg(i, sb, eb, is_sure=False, seg_dir=d, reason=reason)
+        seg.is_sure = bool(SEGS[i])
+        seg.used_to_be_sure = bool(SEGS[i])
+        seg.bi_list = list(bis[sb_i:eb_i + 1])
+        for b in seg.bi_list:
+            b.parent_seg = seg
+        try:
+            seg.begin_klc = sb.begin_klc
+            seg.end_klc = eb.end_klc
+        except Exception:
+            pass
+        out.append(seg)
+    for i, s in enumerate(out):
+        s.pre = out[i - 1] if i > 0 else None
+        s.next = out[i + 1] if i + 1 < len(out) else None
+    return out
+
+
+def _73e_segments(bis):
+    """修正笔 → 线段：重跑 _StructSegListChan + 73e 5.5 防吞噬。"""
+    if len(bis) < 3:
+        return []
+    seg_list = _StructSegListChan(CSegConfig())
+    cal_seg(_FakeBiList(bis), seg_list, -1)
+    raw = list(seg_list)
+    if not raw:
+        return []
+    SEGB = [int(s.start_bi.idx) for s in raw]
+    SEGE = [int(s.end_bi.idx) for s in raw]
+    SEGR = [1 if s.is_up() else -1 for s in raw]
+    SEGS = [1 if s.is_sure else 0 for s in raw]
+    SD = [1 if b.is_up() else -1 for b in bis]
+    SV = [float(b.get_begin_val()) for b in bis]
+    EV = [float(b.get_end_val()) for b in bis]
+    # 施工单 §2.2：5.5 防吞噬必须覆盖首段/初始虚段/尾段，不能只修确认段 → 从首段 0 起修
+    SEGB, SEGE = _apply_55_absorb(SEGB, SEGE, SEGR, SEGS, SD, SV, EV, 0, len(bis))
+    return _segs_from_ranges(bis, SEGB, SEGE, SEGR, SEGS, reason="73e_seg")
+
+
+def _73e_trends(segs, rows, bar2klc, idx2klu):
+    """修正线段 → 走势：重跑 + 5.5/5.6（走势对象供 BSP）+ 5.7/补尾/前缀补段（输出 trends）。
+
+    返回 (trend_objs, trends)：
+      trend_objs: 5.5/5.6 修正后的走势段（start_bi/end_bi 指向修正线段，供 BSP/中枢链路）
+      trends: 5.7 原始 K 边界迭代 + 补尾 + 前缀补段后的最终走势（输出字段）
+    """
+    n = len(rows)
+    if len(segs) < 3:
+        return [], []
+    # 5.8 线段当笔（SS 统一 True，不沿用线段 SEGS）
+    synth: List[_Bi73e] = []
+    for sg in segs:
+        sb = sg.start_bi
+        eb = sg.end_bi
+        b_bar = int(getattr(sb, "_begin_bar", sb.get_begin_klu().idx))
+        e_bar = int(getattr(eb, "_end_bar", eb.get_end_klu().idx))
+        b_val = float(sg.get_begin_val())
+        e_val = float(sg.get_end_val())
+        d = 1 if sg.is_up() else -1
+        b_klc = bar2klc.get(b_bar)
+        e_klc = bar2klc.get(e_bar)
+        b_klu = idx2klu.get(b_bar)
+        e_klu = idx2klu.get(e_bar)
+        if b_klc is None or e_klc is None or b_klu is None or e_klu is None:
+            continue
+        synth.append(_Bi73e(len(synth), b_bar, b_val, e_bar, e_val, d, True,
+                            b_klc, e_klc, b_klu, e_klu))
+    for i, b in enumerate(synth):
+        b.pre = synth[i - 1] if i > 0 else None
+        b.next = synth[i + 1] if i + 1 < len(synth) else None
+    if len(synth) < 3:
+        return [], []
+    t_list = _StructSegListChan(CSegConfig())
+    cal_seg(_FakeBiList(synth), t_list, -1)
+    raw = list(t_list)
+    if not raw:
+        return [], []
+    TSEGB = [int(s.start_bi.idx) for s in raw]
+    TSEGE = [int(s.end_bi.idx) for s in raw]
+    TSEGR = [1 if s.is_up() else -1 for s in raw]
+    TSEGS = [1 if s.is_sure else 0 for s in raw]
+    SD = [1 if b.is_up() else -1 for b in synth]
+    SV = [float(b.get_begin_val()) for b in synth]
+    EV = [float(b.get_end_val()) for b in synth]
+    NBX = len(synth)
+    # 5.5 走势防吞噬：覆盖全部走势段（含初始虚段/全虚样本）
+    TSEGB, TSEGE = _apply_55_absorb(TSEGB, TSEGE, TSEGR, TSEGS, SD, SV, EV, 0, NBX)
+    # 5.6 尾部剩余合成笔补段：按反向依次取区间最极端同向笔端点
+    LE0 = TSEGE[-1]
+    guard = 0
+    while LE0 < NBX - 1 and guard < NBX:
+        guard += 1
+        TD = -TSEGR[-1]
+        CANDJ = -1
+        for TJ in range(LE0 + 1, NBX):
+            if SD[TJ] == TD:
+                if CANDJ < 0 or (TD == 1 and EV[TJ] > EV[CANDJ]) or (TD == -1 and EV[TJ] < EV[CANDJ]):
+                    CANDJ = TJ
+        if CANDJ < 0:
+            LE0 = NBX - 1
+        else:
+            TSEGB.append(LE0 + 1)
+            TSEGE.append(CANDJ)
+            TSEGR.append(TD)
+            TSEGS.append(0)
+            LE0 = CANDJ
+    # 走势对象（5.5/5.6 段端点，供 BSP 链路；start_bi/end_bi 指向修正线段）
+    trend_objs = _segs_from_ranges(segs, TSEGB, TSEGE, TSEGR, TSEGS, reason="73e_trend")
+    # 5.7 原始 K 线极值边界修正：RBP=边界 bar 下标（正序递增）
+    RN = len(TSEGB)
+    RBP = [int(getattr(segs[TSEGB[0]].start_bi, "_begin_bar",
+                       segs[TSEGB[0]].get_begin_klu().idx))]
+    RDIR: List[int] = []
+    RSURE: List[int] = []
+    for i in range(RN):
+        eb = segs[TSEGE[i]].end_bi
+        RBP.append(int(getattr(eb, "_end_bar", eb.get_end_klu().idx)))
+        RDIR.append(TSEGR[i])
+        RSURE.append(TSEGS[i])
+    RORIG = RBP[RN]
+
+    def _extreme(lo, hi, want_high, mode):
+        """[lo, hi] 闭区间极值 bar：mode='latest' 取最晚达到极值，'earliest' 取最早。"""
+        lo = max(0, min(n - 1, int(lo)))
+        hi = max(0, min(n - 1, int(hi)))
+        if lo > hi:
+            lo, hi = hi, lo
+        key = "h" if want_high else "l"
+        if mode == "earliest":
+            best_i = hi
+            best_v = float(rows[hi][key])
+            for k in range(hi - 1, lo - 1, -1):
+                v = float(rows[k][key])
+                if (want_high and v >= best_v) or (not want_high and v <= best_v):
+                    best_i = k
+                    best_v = v
+            return best_i
+        best_i = lo
+        best_v = float(rows[lo][key])
+        for k in range(lo + 1, hi + 1):
+            v = float(rows[k][key])
+            if (want_high and v >= best_v) or (not want_high and v <= best_v):
+                best_i = k
+                best_v = v
+        return best_i
+
+    # 5.7 迭代（最多 12 轮）
+    for _round in range(12):
+        RCHG = False
+        for RJ in range(1, RN):
+            lo = min(RBP[RJ - 1], RBP[RJ + 1])
+            hi = max(RBP[RJ - 1], RBP[RJ + 1])
+            want_high = (RDIR[RJ - 1] == 1)
+            # 内部边界：>= / <= 更新取最晚
+            nb = _extreme(lo, hi, want_high, "latest")
+            if nb != RBP[RJ]:
+                RBP[RJ] = nb
+                RCHG = True
+        # 首边界：down→顶取 High 最大，up→底取 Low 最小；严格 > / < 取最早
+        want_high0 = (RDIR[0] == -1)
+        b0 = RBP[0]
+        if RBP[1] > b0:
+            nb = _extreme(b0, RBP[1], want_high0, "earliest")
+            if nb != RBP[0]:
+                RBP[0] = nb
+                RCHG = True
+        # 末边界：up→顶取 High 最大，down→底取 Low 最小；严格 > / < 取最晚
+        want_highN = (RDIR[RN - 1] == 1)
+        bN = RBP[RN]
+        if RBP[RN - 1] < bN:
+            nb = _extreme(RBP[RN - 1], bN, want_highN, "latest")
+            if nb != RBP[RN]:
+                RBP[RN] = nb
+                RCHG = True
+        if not RCHG:
+            break
+
+    # 末边界前移后：按原始 K 线反向交替取剩余区间极值补尾（>= / <= 取最晚）
+    if RBP[RN] < RORIG:
+        RTARGET = RORIG
+        guard = 0
+        while RBP[RN] < RTARGET and guard < n + 10:
+            guard += 1
+            TD = -RDIR[RN - 1]
+            if RBP[RN] + 1 <= RTARGET:
+                nb = _extreme(RBP[RN] + 1, RTARGET, TD == 1, "latest")
+            else:
+                nb = RTARGET
+            RDIR.append(TD)
+            RSURE.append(0)
+            RBP.append(nb)
+            RN += 1
+
+    # 前缀补段：首边界距最早 bar > 50 根时，从最早 K 线反向交替取极值补到首边界
+    if RBP[0] > 50:
+        PDIR = -RDIR[0]
+        guard = 0
+        while RBP[0] > 0 and guard < n + 10:
+            guard += 1
+            # 73e 源码用 <= / >= 更新（取最早达到极值的 bar）
+            nb = _extreme(0, RBP[0] - 1, PDIR == -1, "earliest")
+            PSURE = RSURE[0]
+            RBP.insert(0, nb)
+            RDIR.insert(0, PDIR)
+            RSURE.insert(0, PSURE)
+            RN += 1
+            PDIR = -PDIR
+
+    trends: List[Dict[str, Any]] = []
+    for i in range(RN):
+        sb = int(RBP[i])
+        eb = int(RBP[i + 1])
+        d = int(RDIR[i])
+        # 端点价取原始 bar 真实 High/Low（顶取 High、底取 Low）
+        s_price = float(rows[sb]["l"]) if d == 1 else float(rows[sb]["h"])
+        e_price = float(rows[eb]["h"]) if d == 1 else float(rows[eb]["l"])
+        trends.append({
+            "start_index": sb,
+            "end_index": eb,
+            "start_price": round(s_price, 6),
+            "end_price": round(e_price, 6),
+            "direction": "up" if d == 1 else "down",
+            "is_sure": bool(RSURE[i]),
+        })
+    return trend_objs, trends
+
+
+def _build_73e_pack(rows: List[Dict[str, Any]], timeframe: str = "1d") -> Dict[str, Any]:
+    """73e 结构层统一构建：修正笔/线段/走势 + 真实 kl（klc/klu/MACD）。"""
+    kl, bar2klc = _build_real_klc(rows, timeframe)
+    idx2klu: Dict[int, Any] = {}
+    for k in kl.lst:
+        for u in k.lst:
+            idx2klu[int(u.idx)] = u
     try:
         fractal_count = sum(1 for k in kl.lst if k.fx != FX_TYPE.UNKNOWN)
     except Exception:
         fractal_count = 0
-    return bis, stats, fractal_count
+    klcs, bis_raw = _73e_klc_and_bis(rows)
+    SP, SV, EP, EV, SD, SS = _73e_refine(rows, klcs, bis_raw)
+    bis = _73e_make_bis(rows, SP, SV, EP, EV, SD, SS, bar2klc, idx2klu)
+    segs = _73e_segments(bis)
+    trend_objs, trends = _73e_trends(segs, rows, bar2klc, idx2klu)
+    return {
+        "kl": kl,
+        "bar2klc": bar2klc,
+        "idx2klu": idx2klu,
+        "fractal_count": fractal_count,
+        "bis": bis,
+        "segments": segs,
+        "trend_objs": trend_objs,
+        "trends": trends,
+        "stats": {"collision": 0, "map_fail": 0, "klu_miss": 0},
+    }
 
 
-def _run_bsp_pipeline(bis: List[CBi]) -> Dict[str, Any]:
-    """按 CKLine_List.cal_seg_and_zs 的顺序跑 seg/zs/segseg/segzs/笔BSP/线段BSP/走势BSP。"""
+def _build_real_bis(rows: List[Dict[str, Any]], timeframe: str = "1d"):
+    """结构层笔 = 73e 真实 K 线修正笔；返回 (bis, stats, fractal_count)。
+
+    2027-01-02 施工单：笔层升级为 73e 口径（首笔极值/首笔边界/短破笔特例/
+    0.5% 原始 K 极值精修/相邻笔端点同步/4.0 首段补笔），下游线段/走势/中枢/BSP
+    全部消费同一套修正对象。数字层仍走生产 pens()，两条路径分开。
+    """
+    rows = _norm_bsp_rows(rows)
+    pack = _build_73e_pack(rows, timeframe)
+    return pack["bis"], pack["stats"], pack["fractal_count"]
+
+
+def _assign_bi_seg_idx(bis, segs):
+    """按 vendor KLine_List.cal_seg 语义回填每笔所属线段下标（BSPointList.treat_bsp2s 依赖）。"""
+    if not bis:
+        return
+    if not segs:
+        for b in bis:
+            b.set_seg_idx(0)
+        return
+    for b in bis:
+        b.set_seg_idx(0)
+    for sg in segs:
+        sb = int(sg.start_bi.idx)
+        eb = int(sg.end_bi.idx)
+        for k in range(max(0, sb), min(eb, len(bis) - 1) + 1):
+            bis[k].set_seg_idx(int(sg.idx))
+    tail_idx = int(segs[-1].idx) + 1
+    for k in range(int(segs[-1].end_bi.idx) + 1, len(bis)):
+        bis[k].set_seg_idx(tail_idx)
+
+
+def _run_bsp_pipeline(
+    bis: List[CBi],
+    seg_list: Optional[List[CSeg]] = None,
+    segseg: Optional[List[CSeg]] = None,
+) -> Dict[str, Any]:
+    """按 CKLine_List.cal_seg_and_zs 的顺序跑 seg/zs/segseg/segzs/笔BSP/线段BSP/走势BSP。
+
+    73e 口径：seg_list/segseg 由 _build_73e_pack 统一产出（修正笔→修正线段→修正走势），
+    本函数不再自跑未修正的 cal_seg 重算线段/走势；不传时按 73e 从 bis 派生。
+    """
     out: Dict[str, Any] = {"bi": 0, "zs": 0, "segzs": 0, "bsp": [], "segbsp": [],
                            "trendbsp": [], "counts": {}, "zs_by_level": {},
                            "bi_seg_begin": {}}
     if not bis:
         return out
     bi_list = _FakeBiList(bis)
-    seg_list = _StructSegListChan(CSegConfig())
-    cal_seg(bi_list, seg_list, -1)
+    if seg_list is None:
+        seg_list = _73e_segments(bis)
+    seg_list = list(seg_list)
+    if segseg is None:
+        segseg = []
+    segseg = list(segseg)
     # 笔级 BSP 的趋势依据是所在线段（BSPointList._inner_zs 取 seg.bi_list 的笔级中枢）；
     # 记录每笔所属线段的起点 (bar_idx, begin_val) 与最后一个笔级中枢的 dd/gg，
     # 供笔级 1/1p 明细判定「背驰笔是否离开中枢」并回填 trend_begin_*
@@ -843,11 +1639,11 @@ def _run_bsp_pipeline(bis: List[CBi]) -> Dict[str, Any]:
         for _bi in bis[_sg.start_bi.idx:_sg.end_bi.idx + 1]:
             bi_seg_begin[int(_bi.idx)] = (int(_sb.idx), _bv, _dd, _gg)
     out["bi_seg_begin"] = bi_seg_begin
+    _assign_bi_seg_idx(bis, seg_list)
+    _assign_bi_seg_idx(seg_list, segseg)
     zs_list = CZSList(zs_config=_BSP_CONF.zs_conf)
     zs_list.cal_bi_zs(bi_list, seg_list)
     update_zs_in_seg(bi_list, seg_list, zs_list)
-    segseg = _StructSegListChan(CSegConfig())
-    cal_seg(seg_list, segseg, -1)
     segzs = CZSList(zs_config=_BSP_CONF.zs_conf)
     segzs.cal_bi_zs(seg_list, segseg)
     update_zs_in_seg(seg_list, segseg, segzs)
@@ -855,7 +1651,7 @@ def _run_bsp_pipeline(bis: List[CBi]) -> Dict[str, Any]:
     seg_bsp.cal(seg_list, segseg)
     bi_bsp = CBSPointList(_BSP_CONF.bs_point_conf)
     bi_bsp.cal(bi_list, seg_list)
-    # 走势级（第三层，2026-12-02 施工单 A2）：segseg 再当笔跑一次 → segsegseg，
+    # 走势级（第三层，2026-12-02 施工单 A2）：修正走势 segseg 再当笔跑一次 → segsegseg，
     # 并算 segsegseg 内部中枢。vendor 的 CCombine_Item 只认 CBi 的 begin_klc/end_klc，
     # 而 segseg→segsegseg 的 start_bi 是 CSeg（无 begin_klc），先把线段层 klc 边界
     # 补挂到 CSeg 实例上（仅新增属性，不改 vendor、不改 lst/next/pre/idx）。
@@ -868,13 +1664,14 @@ def _run_bsp_pipeline(bis: List[CBi]) -> Dict[str, Any]:
             _sg.begin_klc = _sg.start_bi.begin_klc
             _sg.end_klc = _sg.end_bi.end_klc
         segsegseg = _StructSegListChan(CSegConfig())
-        cal_seg(segseg, segsegseg, -1)
+        cal_seg(_FakeBiList(segseg), segsegseg, -1)
+        _assign_bi_seg_idx(segseg, list(segsegseg))
         segsegseg_zs = CZSList(zs_config=_BSP_CONF.zs_conf)
-        segsegseg_zs.cal_bi_zs(segseg, segsegseg)
-        update_zs_in_seg(segseg, segsegseg, segsegseg_zs)
+        segsegseg_zs.cal_bi_zs(_FakeBiList(segseg), segsegseg)
+        update_zs_in_seg(_FakeBiList(segseg), segsegseg, segsegseg_zs)
         segseg_bs_point_conf = copy.deepcopy(_BSP_CONF.seg_bs_point_conf)
         trend_bsp = CBSPointList(segseg_bs_point_conf)
-        trend_bsp.cal(segseg, segsegseg)
+        trend_bsp.cal(_FakeBiList(segseg), segsegseg)
     except Exception:
         trend_bsp = None
     out["bi"] = len(bis)
@@ -1038,8 +1835,10 @@ def _collect_bsp(
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
     """一次流水线产出 (笔级+线段级明细, 走势级明细, chan.py 结构元数据)。"""
     rows = _norm_bsp_rows(bars)
-    bis, _stats, fractal_count = _build_real_bis(rows, timeframe)
-    res = _run_bsp_pipeline(bis)
+    pack = _build_73e_pack(rows, timeframe)
+    bis = pack["bis"]
+    fractal_count = pack["fractal_count"]
+    res = _run_bsp_pipeline(bis, pack["segments"], pack["trend_objs"])
     chan = _build_chan_meta(bis, res, rows, fractal_count)
     bi_seg: List[Dict[str, Any]] = []
     trend: List[Dict[str, Any]] = []
@@ -1162,44 +1961,35 @@ def chan_structure(
 ) -> Dict[str, Any]:
     """结构层全套 chan.py 原版产物（原始 bar 下标）。
 
-    2026-12-17 用户裁定：结构层（笔/线段/线段中枢/走势类型）全套用 chan.py 原版，
-    与数字层（生产 FML 笔）分开。一次构建 CKLine_List：
-      strokes  = kl.bi_list（is_strict + 合并K线 span>=4）
-      segments = kl.seg_list（CSegListChan 特征序列）
-      centers  = kl.seg_list 的严格 Z 段中枢（canonical_zs_from_items，与 chan_struct.cen_strict 同口径）
+    2027-01-02 施工单（73e 基线）：笔 → 线段 → 走势 → 线段中枢/BSP 全链路统一走
+    _build_73e_pack（真实 K 线优先 + 完整历史基线），with_bsp=True/False 共用同一套
+    修正对象，逐项一致：
+      strokes  = 73e 修正笔（首笔极值/短破笔/0.5% raw 精修/首段补笔）
+      segments = 修正笔重跑 _StructSegListChan + 5.5 防吞噬
+      trends   = 修正线段重跑 + 5.5/5.6 + 5.7 原始 K 边界迭代 + 补尾 + 前缀补段（新增字段）
+      centers  = 修正线段的严格 Z 段中枢（canonical_zs_from_items，与 chan_struct.cen_strict 同口径）
       structure_kind/structure_reason = 数字层 chan_struct.classify_segment_auto 三级递降
-                       （segseg→seg→bi，2026-12-30 与数字层同步；不再用线段中枢 classify）。
+                       （segseg→seg→bi，2026-12-30 与数字层同步；本单不改数字层分类）。
       structure_level_used = 实际采用级别；structure_level_chain = 各级判定链（审计/诊断）。
-      lo/hi: 走势类型判定窗口（默认全历史）；strokes/segments/centers 仍在完整 rows 上构建。
+      lo/hi: 走势类型判定窗口（默认全历史）；strokes/segments/trends/centers 仍在完整 rows 上构建。
       second_bs = 笔级 BSP 中 type='2' 的严格二买/二卖（with_bsp=True 时）
     """
     rows = _norm_bsp_rows(bars)
     if not rows:
-        return {"strokes": [], "segments": [], "centers": [],
+        return {"strokes": [], "segments": [], "trends": [], "centers": [],
                 "structure_kind": "盘整", "structure_reason": "无K线", "second_bs": [],
                 "structure_level_used": None, "structure_level_chain": []}
-    kl, _bar2klc = _build_real_klc(rows, timeframe)
-    if with_bsp:
-        kl.cal_seg_and_zs()
-    else:
-        if not kl.step_calculation:
-            kl.bi_list.try_add_virtual_bi(kl.lst[-1])
-        kl.last_sure_seg_start_bi_idx = cal_seg(kl.bi_list, kl.seg_list, kl.last_sure_seg_start_bi_idx)
-        kl.zs_list.cal_bi_zs(kl.bi_list, kl.seg_list)
-        update_zs_in_seg(kl.bi_list, kl.seg_list, kl.zs_list)
-        kl.last_sure_segseg_start_bi_idx = cal_seg(kl.seg_list, kl.segseg_list, kl.last_sure_segseg_start_bi_idx)
-        kl.segzs_list.cal_bi_zs(kl.seg_list, kl.segseg_list)
-        update_zs_in_seg(kl.seg_list, kl.segseg_list, kl.segzs_list)
+    pack = _build_73e_pack(rows, timeframe)
+    bis = pack["bis"]
+    segs = pack["segments"]
+    trends = pack["trends"]
 
     strokes: List[Dict[str, Any]] = []
-    for bi in kl.bi_list:
+    for bi in bis:
         try:
-            bk, ek = bi.get_begin_klu(), bi.get_end_klu()
-            if bk is None or ek is None:
-                continue
             strokes.append({
-                "start_index": int(bk.idx),
-                "end_index": int(ek.idx),
+                "start_index": int(bi._begin_bar),
+                "end_index": int(bi._end_bar),
                 "start_price": round(float(bi.get_begin_val()), 6),
                 "end_price": round(float(bi.get_end_val()), 6),
                 "direction": "up" if bi.is_up() else "down",
@@ -1209,7 +1999,7 @@ def chan_structure(
             continue
 
     segments: List[Dict[str, Any]] = []
-    for sg in kl.seg_list:
+    for sg in segs:
         try:
             bk, ek = sg.get_begin_klu(), sg.get_end_klu()
             if bk is None or ek is None:
@@ -1226,7 +2016,7 @@ def chan_structure(
             continue
 
     centers: List[Dict[str, Any]] = []
-    canon_seg_centers = canonical_zs_from_items(list(kl.seg_list))
+    canon_seg_centers = canonical_zs_from_items(segs)
     for z in canon_seg_centers:
         try:
             bk_idx, ek_idx = z.get("raw_start"), z.get("raw_end")
@@ -1258,7 +2048,8 @@ def chan_structure(
     second_bs: List[Dict[str, Any]] = []
     if with_bsp:
         try:
-            for bsp in kl.bs_point_lst.bsp_store_flat_dict.values():
+            res = _run_bsp_pipeline(bis, segs, pack["trend_objs"])
+            for bsp in res.get("bsp") or []:
                 tp = bsp.type[0].value
                 if tp != "2":
                     continue
@@ -1285,6 +2076,7 @@ def chan_structure(
     return {
         "strokes": strokes,
         "segments": segments,
+        "trends": trends,
         "centers": centers,
         "structure_kind": structure_kind,
         "structure_reason": structure_reason,
