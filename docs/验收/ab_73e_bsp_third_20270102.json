@@ -1,0 +1,526 @@
+{
+ "run_date": "2027-01-02",
+ "all_ok": true,
+ "samples": {
+  "sz.001216": {
+   "ok": true,
+   "trends_n": 6,
+   "trends_path": [
+    [
+     0,
+     11.24
+    ],
+    [
+     5,
+     20.68
+    ],
+    [
+     128,
+     10.88
+    ],
+    [
+     554,
+     22.76
+    ],
+    [
+     565,
+     9.84
+    ],
+    [
+     1200,
+     29.5
+    ],
+    [
+     1263,
+     12.93
+    ]
+   ],
+   "bsp_third_layer_path": [
+    [
+     0,
+     11.24
+    ],
+    [
+     5,
+     20.68
+    ],
+    [
+     128,
+     10.88
+    ],
+    [
+     554,
+     22.76
+    ],
+    [
+     565,
+     9.84
+    ],
+    [
+     1200,
+     29.5
+    ],
+    [
+     1263,
+     12.93
+    ]
+   ],
+   "bsp_third_layer_same_as_trends": true,
+   "counts": {
+    "bi": 65,
+    "seg": 15,
+    "segseg": 6,
+    "segsegseg": 2
+   },
+   "segseg_eq_len_trends": true,
+   "zs_by_level_counts": {
+    "bi": 6,
+    "seg": 2,
+    "segseg": 1
+   },
+   "trend_bsp": [
+    {
+     "trend_idx": 4,
+     "type": "1p",
+     "is_buy": false,
+     "begin_bar": 565,
+     "begin_price": 9.84,
+     "end_bar": 1200,
+     "end_price": 29.5
+    }
+   ],
+   "trend_bsp_on_final_trends": true,
+   "bsp_points_chan": {
+    "bi_seg_n": 22,
+    "trend_n": 1,
+    "suites_n": 21,
+    "chan_counts": {
+     "fractal": 417,
+     "bi": 65,
+     "seg": 15,
+     "segseg": 6
+    },
+    "center_counts": {
+     "bi": 6,
+     "seg": 2,
+     "segseg": 1
+    }
+   }
+  },
+  "sh.688369": {
+   "ok": true,
+   "trends_n": 8,
+   "trends_path": [
+    [
+     0,
+     85.0
+    ],
+    [
+     23,
+     53.74
+    ],
+    [
+     64,
+     98.29
+    ],
+    [
+     604,
+     40.0
+    ],
+    [
+     832,
+     104.65
+    ],
+    [
+     1186,
+     12.09
+    ],
+    [
+     1296,
+     42.84
+    ],
+    [
+     1712,
+     12.8
+    ],
+    [
+     1721,
+     16.64
+    ]
+   ],
+   "bsp_third_layer_path": [
+    [
+     0,
+     85.0
+    ],
+    [
+     23,
+     53.74
+    ],
+    [
+     64,
+     98.29
+    ],
+    [
+     604,
+     40.0
+    ],
+    [
+     832,
+     104.65
+    ],
+    [
+     1186,
+     12.09
+    ],
+    [
+     1296,
+     42.84
+    ],
+    [
+     1712,
+     12.8
+    ],
+    [
+     1721,
+     16.64
+    ]
+   ],
+   "bsp_third_layer_same_as_trends": true,
+   "counts": {
+    "bi": 87,
+    "seg": 16,
+    "segseg": 8,
+    "segsegseg": 2
+   },
+   "segseg_eq_len_trends": true,
+   "zs_by_level_counts": {
+    "bi": 12,
+    "seg": 2,
+    "segseg": 2
+   },
+   "trend_bsp": [
+    {
+     "trend_idx": 4,
+     "type": "1p",
+     "is_buy": true,
+     "begin_bar": 832,
+     "begin_price": 104.65,
+     "end_bar": 1186,
+     "end_price": 12.09
+    },
+    {
+     "trend_idx": 6,
+     "type": "2",
+     "is_buy": true,
+     "begin_bar": 1296,
+     "begin_price": 42.84,
+     "end_bar": 1712,
+     "end_price": 12.8
+    }
+   ],
+   "trend_bsp_on_final_trends": true,
+   "bsp_points_chan": {
+    "bi_seg_n": 29,
+    "trend_n": 2,
+    "suites_n": 28,
+    "chan_counts": {
+     "fractal": 591,
+     "bi": 87,
+     "seg": 16,
+     "segseg": 8
+    },
+    "center_counts": {
+     "bi": 12,
+     "seg": 2,
+     "segseg": 2
+    }
+   }
+  },
+  "sz.301255": {
+   "ok": true,
+   "trends_n": 6,
+   "trends_path": [
+    [
+     0,
+     44.6
+    ],
+    [
+     77,
+     31.08
+    ],
+    [
+     96,
+     45.05
+    ],
+    [
+     109,
+     23.5
+    ],
+    [
+     125,
+     70.0
+    ],
+    [
+     944,
+     14.84
+    ],
+    [
+     967,
+     22.22
+    ]
+   ],
+   "bsp_third_layer_path": [
+    [
+     0,
+     44.6
+    ],
+    [
+     77,
+     31.08
+    ],
+    [
+     96,
+     45.05
+    ],
+    [
+     109,
+     23.5
+    ],
+    [
+     125,
+     70.0
+    ],
+    [
+     944,
+     14.84
+    ],
+    [
+     967,
+     22.22
+    ]
+   ],
+   "bsp_third_layer_same_as_trends": true,
+   "counts": {
+    "bi": 55,
+    "seg": 12,
+    "segseg": 6,
+    "segsegseg": 2
+   },
+   "segseg_eq_len_trends": true,
+   "zs_by_level_counts": {
+    "bi": 5,
+    "seg": 1,
+    "segseg": 1
+   },
+   "trend_bsp": [
+    {
+     "trend_idx": 4,
+     "type": "1p",
+     "is_buy": true,
+     "begin_bar": 125,
+     "begin_price": 70.0,
+     "end_bar": 944,
+     "end_price": 14.84
+    }
+   ],
+   "trend_bsp_on_final_trends": true,
+   "bsp_points_chan": {
+    "bi_seg_n": 21,
+    "trend_n": 1,
+    "suites_n": 20,
+    "chan_counts": {
+     "fractal": 326,
+     "bi": 55,
+     "seg": 12,
+     "segseg": 6
+    },
+    "center_counts": {
+     "bi": 5,
+     "seg": 1,
+     "segseg": 1
+    }
+   }
+  },
+  "sh.600308": {
+   "ok": true,
+   "trends_n": 12,
+   "trends_path": [
+    [
+     0,
+     11.75
+    ],
+    [
+     7,
+     12.19
+    ],
+    [
+     19,
+     11.16
+    ],
+    [
+     38,
+     12.3
+    ],
+    [
+     184,
+     7.48
+    ],
+    [
+     302,
+     13.45
+    ],
+    [
+     356,
+     6.71
+    ],
+    [
+     614,
+     38.32
+    ],
+    [
+     2005,
+     2.53
+    ],
+    [
+     2487,
+     10.99
+    ],
+    [
+     3499,
+     3.91
+    ],
+    [
+     4012,
+     9.75
+    ],
+    [
+     5287,
+     2.18
+    ]
+   ],
+   "bsp_third_layer_path": [
+    [
+     0,
+     11.75
+    ],
+    [
+     7,
+     12.19
+    ],
+    [
+     19,
+     11.16
+    ],
+    [
+     38,
+     12.3
+    ],
+    [
+     184,
+     7.48
+    ],
+    [
+     302,
+     13.45
+    ],
+    [
+     356,
+     6.71
+    ],
+    [
+     614,
+     38.32
+    ],
+    [
+     2005,
+     2.53
+    ],
+    [
+     2487,
+     10.99
+    ],
+    [
+     3499,
+     3.91
+    ],
+    [
+     4012,
+     9.75
+    ],
+    [
+     5287,
+     2.18
+    ]
+   ],
+   "bsp_third_layer_same_as_trends": true,
+   "counts": {
+    "bi": 255,
+    "seg": 43,
+    "segseg": 12,
+    "segsegseg": 2
+   },
+   "segseg_eq_len_trends": true,
+   "zs_by_level_counts": {
+    "bi": 25,
+    "seg": 4,
+    "segseg": 2
+   },
+   "trend_bsp": [
+    {
+     "trend_idx": 6,
+     "type": "1p",
+     "is_buy": false,
+     "begin_bar": 356,
+     "begin_price": 6.71,
+     "end_bar": 614,
+     "end_price": 38.32
+    },
+    {
+     "trend_idx": 11,
+     "type": "1p",
+     "is_buy": true,
+     "begin_bar": 4012,
+     "begin_price": 9.75,
+     "end_bar": 5287,
+     "end_price": 2.18
+    },
+    {
+     "trend_idx": 8,
+     "type": "2",
+     "is_buy": false,
+     "begin_bar": 2005,
+     "begin_price": 2.53,
+     "end_bar": 2487,
+     "end_price": 10.99
+    },
+    {
+     "trend_idx": 10,
+     "type": "2s",
+     "is_buy": false,
+     "begin_bar": 3499,
+     "begin_price": 3.91,
+     "end_bar": 4012,
+     "end_price": 9.75
+    }
+   ],
+   "trend_bsp_on_final_trends": true,
+   "bsp_points_chan": {
+    "bi_seg_n": 67,
+    "trend_n": 4,
+    "suites_n": 64,
+    "chan_counts": {
+     "fractal": 1740,
+     "bi": 255,
+     "seg": 43,
+     "segseg": 12
+    },
+    "center_counts": {
+     "bi": 25,
+     "seg": 4,
+     "segseg": 2
+    }
+   }
+  }
+ }
+}

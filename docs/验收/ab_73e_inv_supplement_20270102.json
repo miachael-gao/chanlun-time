@@ -1,0 +1,63 @@
+{
+ "run_date": "2027-01-02",
+ "cutoff": "2026-12-31",
+ "purpose": "返工复核备忘1：全市场抽样 196 只之外补 4 只，使不变量抽检合计 200 只",
+ "seed": 20270102,
+ "base_validated": 196,
+ "extra_validated": 4,
+ "total_validated": 200,
+ "extra_codes": [
+  "sz.000707",
+  "sh.600359",
+  "sz.000406",
+  "sz.001229"
+ ],
+ "inv_fail": [],
+ "inv_warn": [],
+ "records": [
+  {
+   "code": "sz.000707",
+   "bars": 5172,
+   "strokes": 258,
+   "segments": 38,
+   "trends": 8,
+   "centers": 5,
+   "inv_err": [],
+   "inv_warn": [],
+   "with_bsp_same": true
+  },
+  {
+   "code": "sh.600359",
+   "bars": 5167,
+   "strokes": 263,
+   "segments": 43,
+   "trends": 9,
+   "centers": 7,
+   "inv_err": [],
+   "inv_warn": [],
+   "with_bsp_same": true
+  },
+  {
+   "code": "sz.000406",
+   "bars": 2338,
+   "strokes": 116,
+   "segments": 20,
+   "trends": 8,
+   "centers": 2,
+   "inv_err": [],
+   "inv_warn": [],
+   "with_bsp_same": true
+  },
+  {
+   "code": "sz.001229",
+   "bars": 1068,
+   "strokes": 63,
+   "segments": 10,
+   "trends": 6,
+   "centers": 1,
+   "inv_err": [],
+   "inv_warn": [],
+   "with_bsp_same": true
+  }
+ ]
+}
