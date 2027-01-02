@@ -570,7 +570,16 @@ TENCENT_GAP_FILL = os.environ.get("CHANLUN_TENCENT_GAP_FILL", "1").strip() != "0
 #   改动：整段跳过分支改用 _skip_plan 的 reuse 并入 entries——只补索引缺失的票，已有登记
 #   的字段不覆盖；合并前两层浅拷贝，不就地改 skip_plan["idx"]（partial 分支仍读原值）。
 #   与「按票跳过」分支同口径（path=index_reuse 那条）。取数与选股口径零改动。
-ENGINE_VERSION = "v7.97r"   # ★v7.97r（2026-12-29）：A链趋势判定改「中枢实际震荡区间 [vol_lo,vol_hi]」：
+ENGINE_VERSION = "v7.97t"   # ★v7.97t（2027-01-02）：BSP 第三层（走势级）/线段级中枢改为消费
+                            #   5.7 原始 K 边界+补尾+前缀补段后的最终走势对象（与 trends 同源，
+                            #   counts.segseg==len(trends)，消除两套走势口径）；POOL_CACHE_VERSION
+                            #   升 bundle34，结构缓存同步失效。数字层与 FML 不动。
+                            # ★v7.97s（2027-01-02）：结构层原生 chan.py 升级交易师 73e 口径
+                            #   （chanpy-73e）：笔层真实 K 线优先（首笔极值/首笔边界/短破笔/
+                            #   0.5% raw 精修/端点同步）、线段层修正笔重跑+5.5 防吞噬、走势层修正
+                            #   线段重跑+5.5/5.6/5.7 原始 K 边界+补尾+前缀补段（新增 trends 字段）；
+                            #   POOL_CACHE_VERSION 升 bundle33，结构缓存同步失效。数字层与 FML 不动。
+                            # ★v7.97r（2026-12-29）：A链趋势判定改「中枢实际震荡区间 [vol_lo,vol_hi]」：
                             #   classify() 相邻中枢同向独立判定从 Z 段端点 dd/gg 改为 vol_lo/vol_hi
                             #   （中枢 span 内次级别元件端点极值，含 dd/gg 兜底；旧 dict 自动回退）；
                             #   603739 假阳性 A 链转盘整，300217 等真样本保留；POOL_CACHE_VERSION 升 bundle32。
@@ -1049,7 +1058,11 @@ POOL_CACHE_DIR = DATA_DIR / "pool_cache"
 POOL_CACHE_CHUNKS = 16
 # v7.94r：build_bundle 新增 pens_weekly 字段，旧 bundle1 缓存缺该键会让 analyze
 #   直接 KeyError（全市场 907 只全报错）。bundle 结构变更必须同步升版本号以整体失效。
-POOL_CACHE_VERSION = "bundle32"   # v7.97r（2026-12-29）：A链趋势判定改 [vol_lo,vol_hi]，_amorph 命中结果变化 →
+POOL_CACHE_VERSION = "bundle34"   # v7.97t（2027-01-02）：BSP 走势级/线段级中枢消费最终 trends
+                                  #   对象，结构层相关缓存整体失效重建；bundle33 及更早不再复用。
+                                  # v7.97s（2027-01-02）：结构层 chanpy-73e 口径变更（笔/线段/走势
+                                  #   全链路重建），结构层相关缓存整体失效重建；bundle32 及更早不再复用。
+                                  # v7.97r（2026-12-29）：A链趋势判定改 [vol_lo,vol_hi]，_amorph 命中结果变化 →
                                   #   A链命中名单变化，segseg_daily / 父层池 / 命中结果缓存整体失效重建；
                                   #   bundle31（v7.97q）及更早不再复用。
                                   # 上一版 bundle31（v7.97q，2026-12-29）：segseg 9.5 整窗口极值重扫 + 三线段门槛

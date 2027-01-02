@@ -56,12 +56,16 @@ _PENDING: Dict[str, Tuple[Dict[str, Any], str]] = {}
 _PENDING_MAX = max(1, int(os.environ.get("CHANLUN_STRUCT_CACHE_BATCH", "256") or "256"))
 
 # bundle 版本号（与 screener_v792.POOL_CACHE_VERSION 联动；变更时同步升版让全量失效）
+# v7.97t：BSP 第三层/线段级中枢改为消费 5.7 原始 K 边界 + 补尾 + 前缀补段后的最终走势对象
+#         （与 trends 同源，消除两套走势口径），同步升 bundle34 / v7.97t 让旧结构缓存整体失效。
+# v7.97s：结构层原生 chan.py 升级交易师 73e 口径（chanpy-73e：笔/线段/走势全链路重建），
+#         同步升 bundle33 / v7.97s 让旧结构缓存整体失效。
 # v7.97r：A链趋势判定改 [vol_lo,vol_hi]，_amorph 命中变化，同步升 bundle32 / v7.97r 让旧结构缓存整体失效。
 # v7.97q：segseg 9.5 整窗口极值重扫 + 三线段门槛 len(segs)<3，
 #         pens / seg / segseg / 父层池缓存内容变化，同步升 bundle31 / v7.97q 让旧结构缓存整体失效。
-STRUCT_CACHE_BUNDLE_VERSION = "bundle32"
+STRUCT_CACHE_BUNDLE_VERSION = "bundle34"
 # 引擎版本（与 screener_v792.ENGINE_VERSION 联动；口径变更时升版）
-STRUCT_CACHE_ENGINE_VERSION = "v7.97r"
+STRUCT_CACHE_ENGINE_VERSION = "v7.97t"
 
 # build_bundle 中可缓存的产物键（不含 rows / asof —— 这俩每次从事实源取）
 CACHEABLE_KEYS = [

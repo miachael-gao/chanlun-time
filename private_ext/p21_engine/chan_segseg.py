@@ -1353,12 +1353,109 @@ def _73e_segments(bis):
     return _segs_from_ranges(bis, SEGB, SEGE, SEGR, SEGS, reason="73e_seg")
 
 
+class _TrendAnchor:
+    """走势对象端点锚：委托所锚定的修正线段，并补挂 klc 边界。
+
+    vendor 第二层（线段级中枢/BSP）用 seg.start_bi.idx/end_bi.idx 切片线段列表、
+    用 end_bi.get_begin_klu()/get_end_klu() 判确认位，故锚点必须保留线段下标语义；
+    走势对象自身端点（原始 K 边界 bar/价）由 _Trend73e 覆盖。
+    """
+
+    def __init__(self, seg):
+        self._seg = seg
+        self.idx = int(seg.idx)
+        self.dir = seg.dir
+        self.begin_klc = seg.start_bi.begin_klc
+        self.end_klc = seg.end_bi.end_klc
+
+    def __getattr__(self, name):
+        return getattr(self._seg, name)
+
+
+class _Trend73e(CSeg):
+    """73e 最终走势对象（CSeg 兼容，供 BSP/中枢链路消费）。
+
+    端点 bar/价 = 5.7 原始 K 边界迭代 + 补尾 + 前缀补段后的最终 trends；
+    start_bi/end_bi = 锚定修正线段的 _TrendAnchor（保留下标切片语义）；
+    bi_list = 该走势覆盖的修正线段列表（供 _inner_zs 取线段级中枢）。
+    """
+
+    def __init__(self, idx, start_anchor, end_anchor, direction, is_sure,
+                 begin_klc, end_klc, begin_klu, end_klu, begin_val, end_val, bi_list):
+        CSeg.__init__(
+            self, idx, start_anchor, end_anchor, is_sure=False,
+            seg_dir=BI_DIR.UP if direction > 0 else BI_DIR.DOWN, reason="73e_trend",
+        )
+        self.is_sure = bool(is_sure)
+        self.used_to_be_sure = bool(is_sure)
+        self.begin_klc = begin_klc
+        self.end_klc = end_klc
+        self._begin_klu = begin_klu
+        self._end_klu = end_klu
+        self._begin_val = float(begin_val)
+        self._end_val = float(end_val)
+        self.bi_list = list(bi_list)
+
+    def get_begin_klu(self):
+        return self._begin_klu
+
+    def get_end_klu(self):
+        return self._end_klu
+
+    def get_begin_val(self):
+        return self._begin_val
+
+    def get_end_val(self):
+        return self._end_val
+
+    def _high(self):
+        return max(self._begin_val, self._end_val)
+
+    def _low(self):
+        return min(self._begin_val, self._end_val)
+
+
+def _trends_to_objs(trends, ranges, segs, bar2klc, idx2klu):
+    """最终 trends（原始 K 边界）+ 锚定区间 → _Trend73e 走势对象链。"""
+    n_seg = len(segs)
+    if n_seg == 0:
+        return []
+    objs: List[_Trend73e] = []
+    for i, t in enumerate(trends):
+        if i >= len(ranges):
+            continue
+        sb, eb = int(t["start_index"]), int(t["end_index"])
+        d = 1 if t["direction"] == "up" else -1
+        b_klc = bar2klc.get(sb)
+        e_klc = bar2klc.get(eb)
+        b_klu = idx2klu.get(sb)
+        e_klu = idx2klu.get(eb)
+        if b_klc is None or e_klc is None or b_klu is None or e_klu is None:
+            continue
+        s_idx, e_idx, covered = ranges[i]
+        s_idx = max(0, min(n_seg - 1, int(s_idx)))
+        e_idx = max(s_idx, min(n_seg - 1, int(e_idx)))
+        obj = _Trend73e(
+            len(objs), _TrendAnchor(segs[s_idx]), _TrendAnchor(segs[e_idx]),
+            d, bool(t["is_sure"]), b_klc, e_klc, b_klu, e_klu,
+            float(t["start_price"]), float(t["end_price"]), covered,
+        )
+        for sg in obj.bi_list:
+            sg.parent_seg = obj
+        objs.append(obj)
+    for i, o in enumerate(objs):
+        o.pre = objs[i - 1] if i > 0 else None
+        o.next = objs[i + 1] if i + 1 < len(objs) else None
+    return objs
+
+
 def _73e_trends(segs, rows, bar2klc, idx2klu):
-    """修正线段 → 走势：重跑 + 5.5/5.6（走势对象供 BSP）+ 5.7/补尾/前缀补段（输出 trends）。
+    """修正线段 → 走势：重跑 + 5.5/5.6 + 5.7/补尾/前缀补段，最终走势对象与输出同源。
 
     返回 (trend_objs, trends)：
-      trend_objs: 5.5/5.6 修正后的走势段（start_bi/end_bi 指向修正线段，供 BSP/中枢链路）
-      trends: 5.7 原始 K 边界迭代 + 补尾 + 前缀补段后的最终走势（输出字段）
+      trend_objs: 由最终 trends（5.7 原始 K 边界迭代 + 补尾 + 前缀补段之后）构造的
+                  _Trend73e 走势对象链（start_bi/end_bi 锚定修正线段），供 BSP/中枢链路消费
+      trends:     同一批走势的 dict 输出（schema 同 segments）
     """
     n = len(rows)
     if len(segs) < 3:
@@ -1420,8 +1517,12 @@ def _73e_trends(segs, rows, bar2klc, idx2klu):
             TSEGR.append(TD)
             TSEGS.append(0)
             LE0 = CANDJ
-    # 走势对象（5.5/5.6 段端点，供 BSP 链路；start_bi/end_bi 指向修正线段）
-    trend_objs = _segs_from_ranges(segs, TSEGB, TSEGE, TSEGR, TSEGS, reason="73e_trend")
+    # 走势锚定区间（与 RBP/RDIR 同步增删）：5.5/5.6 原始段 → 线段区间 + 覆盖线段列表；
+    # 补尾/前缀新增走势无对应线段，锚定到最近线段（仅保 vendor 下标切片合法）
+    RANGE = [
+        (int(TSEGB[i]), int(TSEGE[i]), list(segs[int(TSEGB[i]):int(TSEGE[i]) + 1]))
+        for i in range(len(TSEGB))
+    ]
     # 5.7 原始 K 线极值边界修正：RBP=边界 bar 下标（正序递增）
     RN = len(TSEGB)
     RBP = [int(getattr(segs[TSEGB[0]].start_bi, "_begin_bar",
@@ -1505,6 +1606,7 @@ def _73e_trends(segs, rows, bar2klc, idx2klu):
             RDIR.append(TD)
             RSURE.append(0)
             RBP.append(nb)
+            RANGE.append((len(segs) - 1, len(segs) - 1, []))
             RN += 1
 
     # 前缀补段：首边界距最早 bar > 50 根时，从最早 K 线反向交替取极值补到首边界
@@ -1519,6 +1621,7 @@ def _73e_trends(segs, rows, bar2klc, idx2klu):
             RBP.insert(0, nb)
             RDIR.insert(0, PDIR)
             RSURE.insert(0, PSURE)
+            RANGE.insert(0, (0, 0, []))
             RN += 1
             PDIR = -PDIR
 
@@ -1538,6 +1641,8 @@ def _73e_trends(segs, rows, bar2klc, idx2klu):
             "direction": "up" if d == 1 else "down",
             "is_sure": bool(RSURE[i]),
         })
+    # BSP/中枢链路与输出 trends 共用同一批最终走势（不允许两套走势口径）
+    trend_objs = _trends_to_objs(trends, RANGE, segs, bar2klc, idx2klu)
     return trend_objs, trends
 
 
